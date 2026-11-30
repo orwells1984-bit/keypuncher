@@ -52,6 +52,9 @@ public sealed class PicturesPanel : ContentView
     private readonly Label _note = new() { FontSize = 13, TextColor = Wrong, IsVisible = false };
     private readonly VerticalStackLayout _rows = new() { Spacing = 10 };
     private readonly Dictionary<string, byte[]> _rendered = [];
+    /// <summary>The rungs drawn before whose picture could not serve them (a silhouette that is only a lump), so the
+    /// drawn shape stands there instead; by the same key as <see cref="_rendered"/>.</summary>
+    private readonly HashSet<string> _shapeInstead = [];
     private readonly SemaphoreSlim _drawing = new(1, 1);
     private readonly HashSet<string> _adding = [];
     private readonly MicRecorder _mic = new();
@@ -183,10 +186,10 @@ public sealed class PicturesPanel : ContentView
         foreach (var stage in Rungs)
         {
             var choice = rungs.For(stage);
-            var image = RungImage(FileFor(thing, choice), recipe, stage, style, jobs);
+            var caption = Caption(StageName(stage) + "\n" + (choice.Kind == RungKind.Skip ? "skipped" : stage > cap ? "not at this calm level" : ChoiceName(choice)));
+            var image = RungImage(FileFor(thing, choice), recipe, stage, style, jobs, caption);
             // A rung the calm level does not reach, or one that is skipped, is shown pale: play never draws it.
             if (stage > cap || choice.Kind == RungKind.Skip) image.Opacity = 0.3;
-            var caption = StageName(stage) + "\n" + (choice.Kind == RungKind.Skip ? "skipped" : stage > cap ? "not at this calm level" : ChoiceName(choice));
             var open = _open == (thing.Slug, stage);
             cells.Add(Cell(image, caption, stage == now && (choice.Kind != RungKind.Skip || !hasPicture) ? Chosen : open ? Ink : Faint, stage == now || open ? 3 : 1, () =>
             {
@@ -250,15 +253,16 @@ public sealed class PicturesPanel : ContentView
         var current = (thing.Card?.Rungs ?? new RungChoices()).For(stage);
         var options = new HorizontalStackLayout { Spacing = 8 };
 
-        void Offer(RungChoice choice, string caption, Image? image, bool doubted = false)
+        void Offer(RungChoice choice, string caption, string? file, bool drawn = true, bool doubted = false)
         {
             if (!RungChoices.Allows(stage, choice)) return;
             var picked = choice == current;
-            options.Add(Cell(image, caption, picked ? Chosen : Faint, picked ? 3 : 1, () => Choose(thing, stage, choice), doubted ? Wrong : Ink));
+            var label = Caption(caption, doubted ? Wrong : Ink);
+            options.Add(Cell(drawn ? RungImage(file, recipe, stage, style, jobs, label) : null, label, picked ? Chosen : Faint, picked ? 3 : 1, () => Choose(thing, stage, choice)));
         }
 
         Offer(RungChoice.Auto, stage == PictureStage.Shape ? "Left to the toy" : thing.InPlay ? "Left to the toy:\nthe picture in play" : "Left to the toy:\nno picture in play",
-            RungImage(FileFor(thing, RungChoice.Auto), recipe, stage, style, jobs));
+            FileFor(thing, RungChoice.Auto));
         if (stage != PictureStage.Shape)
         {
             foreach (var picture in thing.Choosable)
@@ -267,11 +271,11 @@ public sealed class PicturesPanel : ContentView
                 var wrong = picture.Check is { Passed: false };
                 Offer(RungChoice.OfPicture(picture.Id),
                     $"Picture {picture.Id}{(inPlay ? ", in play" : "")}\n{(wrong ? "the check says wrong" : Short(picture.CreditLine))}",
-                    RungImage(_host.PictureFolder.PathOf(thing.Slug, picture.Id), recipe, stage, style, jobs), wrong);
+                    _host.PictureFolder.PathOf(thing.Slug, picture.Id), doubted: wrong);
             }
-            Offer(RungChoice.Shape, "The drawn shape", RungImage(null, recipe, stage, style, jobs));
+            Offer(RungChoice.Shape, "The drawn shape", null);
         }
-        Offer(RungChoice.Skip, "Skip this rung", null);
+        Offer(RungChoice.Skip, "Skip this rung", null, drawn: false);
 
         return new VerticalStackLayout
         {
@@ -502,8 +506,14 @@ public sealed class PicturesPanel : ContentView
             Say($"Could not write the wanted list: {e.Message}");
             return;
         }
-        Say(host.PictureJobs.Enqueue(thing.Name, category, again: true) || host.PictureJobs.IsPending(thing.Name) ? null
-            : $"{thing.Name} is on the wanted list, but nothing is being fetched: fetching pictures from the internet is switched off (the switch above counts once this page has been closed).");
+        // A rung a grown-up set to one picture stays on that picture: said here, since a silhouette set to picture 1
+        // looked like a rung that would not follow the new photo (2026-11-30).
+        var rungs = thing.Card?.Rungs ?? new RungChoices();
+        var set = Rungs.Where(r => rungs.For(r).Kind == RungKind.Picture).Select(r => $"{StageName(r).ToLowerInvariant()} (picture {rungs.For(r).Picture})").ToList();
+        Say(!(host.PictureJobs.Enqueue(thing.Name, category, again: true) || host.PictureJobs.IsPending(thing.Name))
+            ? $"{thing.Name} is on the wanted list, but nothing is being fetched: fetching pictures from the internet is switched off (the switch above counts once this page has been closed)."
+            : set.Count > 0 ? $"Looking for another picture of {thing.Name}. Set by hand and so not following the new picture: {string.Join(", ", set)}. Tap that rung and choose \"Left to the toy\" to let it follow."
+            : null);
         Refresh();
     }
 
@@ -596,7 +606,10 @@ public sealed class PicturesPanel : ContentView
 
     /// <summary>An image for one rung: filled at once when that rung was drawn before, otherwise when its turn
     /// on the background thread comes.</summary>
-    private Image RungImage(string? file, Recipe recipe, PictureStage stage, ArtStyle style, List<RenderJob> jobs)
+    /// <param name="caption">The rung's caption, which is told when the picture could not serve the rung and the
+    /// drawn shape stands there instead: on 2026-11-30 a water taxi's new photos (boats seen side-on, both lumps) left
+    /// the silhouette rung showing the drawn shape under "left to the toy", which read as the rung not following.</param>
+    private Image RungImage(string? file, Recipe recipe, PictureStage stage, ArtStyle style, List<RenderJob> jobs, Label? caption = null)
     {
         var image = new Image { WidthRequest = CellSide, HeightRequest = CellSide, Aspect = Aspect.AspectFit };
         // The file's time is in the key: a picture keeps its name when another takes its place.
@@ -606,10 +619,11 @@ public sealed class PicturesPanel : ContentView
         {
             byte[] bytes = png;
             image.Source = ImageSource.FromStream(() => new MemoryStream(bytes));
+            if (caption is not null && _shapeInstead.Contains(key)) caption.Text += ShapeInstead;
         }
         else
         {
-            jobs.Add(new RenderJob(key, file, recipe, stage, style, image));
+            jobs.Add(new RenderJob(key, file, recipe, stage, style, image, caption));
         }
         return image;
     }
@@ -621,12 +635,14 @@ public sealed class PicturesPanel : ContentView
         if (jobs.Count == 0) return;
         _ = Task.Run(async () =>
         {
-            var done = new Dictionary<string, byte[]>();
+            var done = new Dictionary<string, (byte[] Png, bool ShapeInstead)>();
             foreach (var job in jobs)
             {
                 if (generation != Volatile.Read(ref _generation)) return;
-                if (!done.TryGetValue(job.Key, out var png))
+                if (!done.TryGetValue(job.Key, out var drawn))
                 {
+                    byte[] png;
+                    bool shapeInstead;
                     await _drawing.WaitAsync();
                     try
                     {
@@ -634,6 +650,8 @@ public sealed class PicturesPanel : ContentView
                         using var image = render.Image;
                         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
                         png = data.ToArray();
+                        // A picture was there for a rung above the shape, and the shape was drawn all the same.
+                        shapeInstead = job.File is not null && job.Stage != PictureStage.Shape && render.Drawn == PictureStage.Shape && File.Exists(job.File);
                     }
                     catch (Exception e)
                     {
@@ -645,25 +663,33 @@ public sealed class PicturesPanel : ContentView
                     {
                         _drawing.Release();
                     }
-                    done[job.Key] = png;
+                    done[job.Key] = drawn = (png, shapeInstead);
                 }
-                byte[] bytes = png;
+                var (bytes, instead) = drawn;
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
                     _rendered[job.Key] = bytes;
+                    if (instead) _shapeInstead.Add(job.Key);
                     job.Into.Source = ImageSource.FromStream(() => new MemoryStream(bytes));
+                    if (instead && job.Caption is { } caption && !caption.Text.EndsWith(ShapeInstead, StringComparison.Ordinal)) caption.Text += ShapeInstead;
                 });
             }
         });
     }
 
     /// <summary>A bordered square with a picture (or none) over a caption, that does something when tapped.</summary>
-    private static Border Cell(Image? image, string caption, Color stroke, double thickness, Action tapped, Color? captionColour = null)
+    /// <summary>What a rung's caption says after its choice when its picture's outline is only a lump.</summary>
+    private const string ShapeInstead = "\noutline too plain:\nthe drawn shape is used";
+
+    private static Label Caption(string text, Color? colour = null) =>
+        new() { Text = text, FontSize = 12, TextColor = colour ?? Ink, HorizontalTextAlignment = TextAlignment.Center, LineBreakMode = LineBreakMode.WordWrap };
+
+    private static Border Cell(Image? image, Label caption, Color stroke, double thickness, Action tapped)
     {
         var inner = new VerticalStackLayout { Spacing = 4, WidthRequest = CellSide + 8 };
         View picture = image is not null ? image : new BoxView { WidthRequest = CellSide, HeightRequest = CellSide, Color = Colors.Transparent };
         inner.Add(picture);
-        inner.Add(new Label { Text = caption, FontSize = 12, TextColor = captionColour ?? Ink, HorizontalTextAlignment = TextAlignment.Center, LineBreakMode = LineBreakMode.WordWrap });
+        inner.Add(caption);
         var cell = new Border
         {
             Stroke = new SolidColorBrush(stroke), StrokeThickness = thickness, Padding = 6, BackgroundColor = Color.FromArgb("#FFF8EC"),
@@ -723,5 +749,5 @@ public sealed class PicturesPanel : ContentView
 
     private static string Short(string text) => text.Length <= 34 ? text : text[..33] + "…";
 
-    private sealed record RenderJob(string Key, string? File, Recipe Recipe, PictureStage Stage, ArtStyle Style, Image Into);
+    private sealed record RenderJob(string Key, string? File, Recipe Recipe, PictureStage Stage, ArtStyle Style, Image Into, Label? Caption = null);
 }
