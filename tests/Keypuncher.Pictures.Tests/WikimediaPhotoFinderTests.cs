@@ -198,6 +198,7 @@ public sealed class WikimediaPhotoFinderTests
 
         Assert.Equal("File:Red kite in flight.jpg", search.Photo!.Provenance.FileTitle);
         Assert.Equal("Kite (bird)", search.Photo.Provenance.PageTitle);
+        Assert.Null(search.Photo.Doubt);
         Assert.Contains("summary/Kite", web.Requests[0]);
         Assert.Contains("list=search&srsearch=kite animal&srlimit=5", web.Requests[1]);
         Assert.Contains("summary/Kite_(bird)", web.Requests[2]);
@@ -447,12 +448,21 @@ public sealed class WikimediaPhotoFinderTests
     [InlineData("Agricultural vehicle", RealCategory.Vehicle, true)]
     [InlineData("Type of bus", RealCategory.Vehicle, true)]
     [InlineData("Village in Devon, England", RealCategory.Vehicle, false)]
+    [InlineData("Public or private transportation vessel", RealCategory.Vehicle, true)]
     [InlineData("Container for brewing tea", RealCategory.Object, true)]
     [InlineData("English footballer (born 1990)", RealCategory.Object, false)]
     [InlineData("1994 film", RealCategory.Object, false)]
     [InlineData(null, RealCategory.Object, false)]
     public void A_description_fits_a_category_or_does_not(string? description, RealCategory category, bool fits) =>
         Assert.Equal(fits, WikimediaPhotoFinder.Fits(description, category));
+
+    [Theory]
+    [InlineData("Water taxi", "water taxi", true)]
+    [InlineData("Kite (bird)", "kite", true)]
+    [InlineData("Vehicle for hire", "water taxi", false)]
+    [InlineData("Taxicab", "water taxi", false)]
+    public void A_title_says_the_name_or_only_its_text_does(string title, string name, bool says) =>
+        Assert.Equal(says, WikimediaPhotoFinder.TitleSays(title, name));
 
     [Theory]
     [InlineData("<a href=\"//commons.wikimedia.org/wiki/User:Example\">Charles J. Sharp</a>", "Charles J. Sharp")]

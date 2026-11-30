@@ -69,6 +69,12 @@ public class DirectorPicksTests
     [InlineData("lake trout", "at Lake Bled, Slovenia", null)]
     [InlineData("reynisfjara", "at Reynisfjara, Iceland", null)]
     [InlineData("reindeer", "Iceland", null)]
+    [InlineData("daintree tree kangaroo", "that really lives at Daintree Rainforest, Australia", "tree kangaroo")]
+    [InlineData("daintree fig", "that really grows at Daintree Rainforest, Australia", "fig")]
+    [InlineData("tuscan fennel", "that really grows at Tuscany, Italy", "fennel")]
+    [InlineData("rainforest frog", "at Daintree Rainforest, Australia", null)]
+    [InlineData("daintree", "at Daintree Rainforest, Australia", null)]
+    [InlineData("australian pelican", "at Daintree Rainforest, Australia", null)]
     public void Only_the_site_itself_is_taken_off_a_name(string name, string place, string? plain) =>
         Assert.Equal(plain, RealThingRules.WithoutSite(name, place));
 

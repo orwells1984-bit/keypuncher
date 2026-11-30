@@ -164,6 +164,7 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
         if (!isThing) return "not the thing";
         if (!whole) return "not whole";
         if (category is RealCategory.Animal or RealCategory.ExtinctAnimal && count is > 1 && SaysMoreThanOne(saw)) return $"counted {count}";
+        if (category is RealCategory.Animal or RealCategory.ExtinctAnimal && SecondAnimal(saw, name) is { } other) return $"says \"{other}\"";
         if (GiveAway(saw, name, category) is { } word) return $"says \"{word}\"";
         if (CountedHeap(saw, name, category) is { } heap) return $"says \"{heap}\"";
         if (!Named(saw, name)) return "does not name it";
@@ -187,6 +188,48 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
         }
         return MorePhrases.Any(text.Contains);
     }
+
+    /// <summary>A second animal in an animal's picture, whatever the model counted: another animal named with a word that
+    /// joins it to the first ("with a dingo", "and a fox", "next to a dog"), or the two "on top of each other". On
+    /// 2026-11-30 a photo of two thylacines passed as "a thylacine standing on its hind legs with a dingo standing on its
+    /// front legs, seemingly stacked on top of each other", counted one. An animal the thing is only likened to ("a
+    /// dog-like marsupial", "resembling a wolf") is not a second one. Null when there is none.</summary>
+    public static string? SecondAnimal(string saw, string name)
+    {
+        var text = saw.ToLowerInvariant();
+        foreach (var phrase in EachOther) if (text.Contains(phrase)) return phrase;
+        var own = Words().Matches(name.ToLowerInvariant()).Select(m => Singular(m.Value)).ToHashSet();
+        foreach (var sentence in text.Split(['.', ';', '!', '?'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var matches = Words().Matches(sentence);
+            var words = matches.Select(m => m.Value).ToList();
+            for (var i = 0; i < words.Count; i++)
+            {
+                if (Negations.Contains(words[i])) break;
+                var one = Singular(words[i]);
+                if (!OtherAnimals.Contains(one) || own.Contains(one) || Hyphenated(sentence, matches[i])) continue;
+                var before = words.Skip(Math.Max(0, i - 3)).Take(i - Math.Max(0, i - 3)).ToList();
+                if (before.Any(Likened.Contains)) continue;
+                if (before.Any(Joiners.Contains)) return words[i];
+            }
+        }
+        return null;
+    }
+
+    private static readonly string[] EachOther = ["each other", "one another"];
+    /// <summary>Words that join a second animal to the first.</summary>
+    private static readonly HashSet<string> Joiners = ["with", "and", "beside", "next", "behind", "atop", "riding", "alongside", "accompanied"];
+    /// <summary>Words that liken the thing to another animal rather than put one beside it.</summary>
+    private static readonly HashSet<string> Likened = ["like", "resembling", "resembles", "resemble", "similar", "as", "than", "called", "known", "related"];
+    /// <summary>Common animals the model names as a second one in a picture.</summary>
+    private static readonly HashSet<string> OtherAnimals =
+    [
+        "dog", "dingo", "wolf", "fox", "cat", "lion", "tiger", "bear", "horse", "cow", "sheep", "goat", "pig", "deer", "rabbit", "hare",
+        "mouse", "rat", "squirrel", "bird", "duck", "goose", "swan", "chicken", "hen", "owl", "eagle", "gull", "seagull", "pigeon", "crow",
+        "fish", "shark", "whale", "dolphin", "seal", "turtle", "frog", "snake", "lizard", "crocodile", "elephant", "giraffe", "zebra",
+        "monkey", "kangaroo", "koala", "emu", "penguin", "human", "person", "man", "woman", "child",
+        // Not the young ("a kangaroo with its joey"): a mother with her young is still taken as one thing, as before.
+    ];
 
     /// <summary>Whether a word is the first half of a hyphenated word: the "five" of "five-armed", the "three" of
     /// "three-dimensional", which say how the thing is made, not how many there are.</summary>

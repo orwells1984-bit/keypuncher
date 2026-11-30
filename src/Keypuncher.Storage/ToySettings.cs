@@ -36,6 +36,10 @@ namespace Keypuncher.Storage;
 /// <param name="PauseWhileRunning">Another job on this computer that uses the model server and is paused while the
 /// toy runs (and resumed at its end, if the toy paused it); set by hand in settings.json, null for none. See
 /// <see cref="OtherJob"/>.</param>
+/// <param name="PauseOtherOllamaUsers">Whether any other program talking to Ollama while the toy runs is paused until
+/// the toy closes (see <see cref="OllamaUsersPause"/>); set by hand in settings.json, on unless set to false.</param>
+/// <param name="NeverPause">Program names, without ".exe", that are never paused that way, beside those
+/// <see cref="OllamaUsersPause.NeverPaused"/> lists; set by hand in settings.json.</param>
 public sealed record ToySettings(
     Dictionary<string, double> LanguageWeights,
     bool UpperCase = false,
@@ -55,7 +59,9 @@ public sealed record ToySettings(
     string? Camera = null,
     string? CameraName = null,
     string? Microphone = null,
-    OtherJob? PauseWhileRunning = null)
+    OtherJob? PauseWhileRunning = null,
+    bool PauseOtherOllamaUsers = true,
+    string[]? NeverPause = null)
 {
     public static ToySettings Default => new(new Dictionary<string, double> { ["is"] = 0.7, ["en"] = 0.15, ["bg"] = 0.15 });
 

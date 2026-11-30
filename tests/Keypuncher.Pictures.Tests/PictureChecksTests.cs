@@ -395,15 +395,18 @@ public sealed class PictureChecksTests : IDisposable
     }
 
     [Fact]
-    public async Task Only_an_extinct_animals_verdict_goes_stale_under_the_rules_that_changed_only_how_they_are_read()
+    public async Task Only_an_animals_verdict_goes_stale_under_the_rules_that_changed_only_how_animals_are_read()
     {
         await Fetcher().FetchAsync("fish", RealCategory.Animal);
         await Checks().CheckAsync("fish");
         var sidecar = _folder.ReadSidecar("fish")!;
         var old = sidecar.Check! with { Rules = PictureChecks.LivingRules };
-        Assert.False(PictureChecks.Stale(old, RealCategory.Animal));
+        Assert.False(PictureChecks.Stale(old, RealCategory.Plant));
+        Assert.False(PictureChecks.Stale(old, RealCategory.Vehicle));
+        Assert.True(PictureChecks.Stale(old, RealCategory.Animal));
         Assert.True(PictureChecks.Stale(old, RealCategory.ExtinctAnimal));
-        Assert.True(PictureChecks.Stale(old with { Rules = PictureChecks.LivingRules - 1 }, RealCategory.Animal));
+        Assert.False(PictureChecks.Stale(old with { Rules = PictureChecks.Rules }, RealCategory.Animal));
+        Assert.True(PictureChecks.Stale(old with { Rules = PictureChecks.LivingRules - 1 }, RealCategory.Plant));
         Assert.True(PictureChecks.Stale(null, RealCategory.Plant));
     }
 

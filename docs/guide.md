@@ -303,6 +303,13 @@ folder, and a hidden Windows PowerShell watcher resumes the job when the toy's p
 killed toy does not leave the job paused; if even that is missed (a restart), the next toy takes the pause over and
 resumes the job at its end. Every step is in `director.log`.
 
+Anything else that talks to Ollama while the toy runs (a script started by hand or by a coding assistant, say) is
+paused without being named: every two seconds the toy looks for programs with a connection open to Ollama's port,
+suspends each one whole, and resumes it when the toy closes; it carries on where it was. Ollama itself, Windows,
+browsers, editors and coding assistants, and virtual machines are never paused, and more program names can be added
+with `"NeverPause": ["mytool"]`. What is paused is noted in `ollama-users-paused.json` and resumed by its own hidden
+watcher if the toy is killed, or by the next toy to start. `"PauseOtherOllamaUsers": false` turns this off.
+
 ### What the bench chose (5-6 Nov 2026)
 
 The reliability bench (`dotnet run --project tools/Keypuncher.Sandbox -- bench`, steps in

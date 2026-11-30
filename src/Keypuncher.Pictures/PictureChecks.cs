@@ -37,10 +37,13 @@ public sealed class PictureChecks(PictureFolder folder, IVisionChecker checker, 
     /// pictures of living things (illustration, painting, engraving), a plant "in various stages", and a photo another
     /// thing in play already has (the coconut and the coconut palm shared one).
     /// 5 (2026-11-23) changes how extinct animals alone are read: a page of an old book fails (a leaf of a 16th-century
-    /// fish book had passed as Steller's sea cow), so only their verdicts go stale (<see cref="LivingRules"/>).</summary>
-    public const int Rules = 5;
+    /// fish book had passed as Steller's sea cow), so only their verdicts go stale (<see cref="LivingRules"/>).
+    /// 6 (2026-11-30) fails a second animal joined to the first whatever the model counted ("a thylacine ... with a
+    /// dingo ... stacked on top of each other", counted one, was a photo of two thylacines), so the verdicts on animals,
+    /// living and extinct, go stale; plants, vehicles and objects keep theirs.</summary>
+    public const int Rules = 6;
 
-    /// <summary>The oldest rules under which a verdict on anything but an extinct animal still stands.</summary>
+    /// <summary>The oldest rules under which a verdict on a plant, a vehicle or an object still stands.</summary>
     public const int LivingRules = 4;
 
     public string Model => checker.Model;
@@ -54,7 +57,7 @@ public sealed class PictureChecks(PictureFolder folder, IVisionChecker checker, 
 
     /// <summary>Whether a verdict is missing or was made under rules too old for this kind of thing.</summary>
     public static bool Stale(VisionCheck? check, RealCategory category) =>
-        check is null || check.Rules < (category == RealCategory.ExtinctAnimal ? Rules : LivingRules);
+        check is null || check.Rules < (category is RealCategory.ExtinctAnimal or RealCategory.Animal ? Rules : LivingRules);
 
     /// <summary>
     /// Takes out of play every fetched photo whose file name would be turned down today, without asking any model:
