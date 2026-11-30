@@ -199,7 +199,11 @@ public static class RealThingRules
     /// reindeer" at Reynisfjara, Iceland is a reindeer, "wadi rum gazelle" a gazelle. The small model makes such names
     /// though the prompt asks it not to, and the checker cannot say they are real: on 2026-11-20 "reynisfjara reindeer"
     /// cost two checks to be called "unsure". Only the site itself (what stands before the comma) is taken off; the
-    /// country stays, since it is part of real names (icelandic horse, iceland poppy).</summary>
+    /// country stays, since it is part of real names (icelandic horse, iceland poppy). Besides the whole site, a name
+    /// that begins with the site's own proper words or the adjective made from them is taken off too: at "Daintree
+    /// Rainforest, Australia" the model offered "daintree tree kangaroo" and "daintree fig" (2026-11-30), and at
+    /// "Tuscany, Italy" "tuscan fennel" (2026-11-25). Ordinary words a site's name also uses ("great", "lake") stay,
+    /// since they begin real names (great white shark, lake trout).</summary>
     public static string? WithoutSite(string name, params string?[] places)
     {
         var tidy = Tidy(name);
@@ -210,9 +214,40 @@ public static class RealThingRules
             if (site.Length == 0) continue;
             var prefix = Tidy(string.Join(' ', site)) + " ";
             if (tidy.StartsWith(prefix, StringComparison.Ordinal) && tidy.Length > prefix.Length) return tidy[prefix.Length..];
+
+            var own = SiteWords(site);
+            var words = tidy.Split(' ');
+            var lead = words.TakeWhile(w => own.Contains(w)).Count();
+            if (lead > 0 && lead < words.Length) return string.Join(' ', words[lead..]);
         }
         return null;
     }
+
+    /// <summary>The words a site's own name lends to a name made from it: its proper words ("daintree", "reynisfjara")
+    /// and the adjectives English makes from them ("tuscan" from Tuscany), less ordinary words.</summary>
+    private static HashSet<string> SiteWords(string[] site)
+    {
+        var words = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in site)
+        {
+            var w = raw.ToLowerInvariant().Trim('.', '\'', ',');
+            if (w.Length < 3 || OrdinarySiteWords.Contains(w) || PlaceEndings.Contains(w)) continue;
+            words.UnionWith(PlaceWords(raw));
+            // "Tuscany" makes "tuscan", which the endings in PlaceWords do not.
+            if (w.EndsWith('y') && w.Length >= 6) words.Add(w[..^1]);
+        }
+        words.ExceptWith(OrdinarySiteWords);
+        return words;
+    }
+
+    /// <summary>Ordinary words that sites' names use and real things' names begin with.</summary>
+    private static readonly HashSet<string> OrdinarySiteWords =
+    [
+        "great", "little", "big", "lake", "lakes", "mount", "mountain", "national", "rainforest", "rain", "north", "south", "east",
+        "west", "northern", "southern", "eastern", "western", "new", "old", "red", "white", "black", "blue", "green", "grand",
+        "upper", "lower", "saint", "san", "santa", "the", "royal", "golden", "high", "long", "sand", "salt", "rock", "snow",
+        "cape", "falls", "fjord", "gorge", "peak", "point", "head", "port", "harbour", "harbor", "marsh", "moor", "fen", "hill",
+    ];
 
     /// <summary>What a model writes when it means no life stage.</summary>
     private static readonly HashSet<string> Nothing = ["null", "none", "nothing", "n/a", "na", "no", "-"];

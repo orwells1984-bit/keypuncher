@@ -503,6 +503,19 @@ public sealed class OllamaVisionTests
     public void The_desktops_answers_to_the_plain_question_come_to_the_right_verdict(string name, RealCategory category, string saw, string verdict, bool passed) =>
         Assert.Equal(passed, OllamaVision.Read(saw, verdict, "gemma3:4b", DateTime.UnixEpoch, name, category).Passed);
 
+    /// <summary>The run of 2026-11-30: a photo of two thylacines passed as one thylacine "with a dingo", counted one.
+    /// A second animal joined to the first fails whatever the count; one the thing is only likened to does not.</summary>
+    [Theory]
+    [InlineData("thylacine", "This is a black and white cut-out image depicting a thylacine standing on its hind legs with a dingo standing on its front legs, seemingly stacked on top of each other. The image appears to be a digitally created illustration or model, as it is not a photograph or a fossil.", false)]
+    [InlineData("red fox", "a red fox standing next to a cat on a white background", false)]
+    [InlineData("grey seal", "a grey seal lying on a rock and a seagull standing beside it", false)]
+    [InlineData("thylacine", "a single thylacine, a dog-like marsupial with dark stripes across its back", true)]
+    [InlineData("thylacine", "a single thylacine resembling a wolf, with stripes on its back, standing on a black background", true)]
+    [InlineData("kangaroo", "a single adult kangaroo standing upright with its joey in its pouch", true)]
+    [InlineData("dingo", "a single dingo with a sandy coat standing on a white background", true)]
+    public void A_second_animal_beside_the_first_fails_whatever_the_count(string name, string saw, bool passed) =>
+        Assert.Equal(passed, OllamaVision.Read(saw, """{"count":1,"is_the_thing":true,"whole":true}""", "gemma3:4b", DateTime.UnixEpoch, name, name == "thylacine" ? RealCategory.ExtinctAnimal : RealCategory.Animal).Passed);
+
     /// <summary>The desktop's check of 2026-11-15: the model's count of 2 fails a picture only when its own description
     /// speaks of a second thing. The bear with a leaf, the seahorse on its stem and the kangaroo with her joey were
     /// counted 2 and described as one; the real pairs and groups were described as such.</summary>

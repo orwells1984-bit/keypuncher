@@ -117,11 +117,14 @@ public sealed class ToyHost : IDisposable
             // Another job of the grown-up's that uses Ollama is paused first, and has let go of the card before the
             // toy looks at it or loads its model: the job's pause unloads every model, the toy's too.
             var paused = PauseOtherJob(settings.PauseWhileRunning);
+            // Any other program asking Ollama for its own model is paused too, after the job above has let go.
+            StartPausingOllamaUsers(settings, ollama);
             // The card is looked at before the model is asked for, so the look sees what was there before the toy
             // came; the app warns the grown-up before play when another job holds the card or Ollama.
             var card = CardAtStart = Task.Run(async () =>
             {
                 await paused.ConfigureAwait(false);
+                _ollamaUsers?.Sweep();
                 return await CheckCardAsync().ConfigureAwait(false);
             });
             Task.Run(async () =>
@@ -187,6 +190,60 @@ public sealed class ToyHost : IDisposable
 
     private OtherJobPause? _otherJob;
     private bool _watcherStarted;
+    private OllamaUsersPause? _ollamaUsers;
+    private readonly CancellationTokenSource _stopSweeping = new();
+
+    /// <summary>How often the toy looks for other programs talking to Ollama. A program that asks now and then holds a
+    /// connection only while it waits for an answer (ten seconds for a line of subtitles), so the look is frequent.</summary>
+    private static readonly TimeSpan SweepEvery = TimeSpan.FromSeconds(2);
+
+    /// <summary>Unless the settings say not to, resumes whatever a toy that is gone left paused, then keeps pausing any
+    /// other program that talks to Ollama until the toy closes (see <see cref="OllamaUsersPause"/>). Never fails.</summary>
+    private void StartPausingOllamaUsers(ToySettings settings, Uri ollama)
+    {
+        if (!settings.PauseOtherOllamaUsers || !ollama.IsLoopback) return;
+        try
+        {
+            using var me = System.Diagnostics.Process.GetCurrentProcess();
+            var self = new LocalProcess(me.Id, me.StartTime.ToUniversalTime().Ticks, me.ProcessName);
+            var users = _ollamaUsers = new OllamaUsersPause(new ProcessControl(), Path.Combine(DataFolder, OllamaUsersPause.LeaseName), ollama.Port, self,
+                line => Story(line), settings.NeverPause);
+            users.FirstPaused += () => StartUsersWatcher(users);
+            users.Recover();
+            Task.Run(async () =>
+            {
+                using var timer = new PeriodicTimer(SweepEvery);
+                try { while (await timer.WaitForNextTickAsync(_stopSweeping.Token).ConfigureAwait(false)) users.Sweep(); }
+                catch (OperationCanceledException) { }
+            }).LogFailures("other job", "looking for other programs using Ollama");
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            Log.Warn("other job", "could not start looking for other programs using Ollama", e);
+        }
+    }
+
+    /// <summary>Starts the watcher that resumes the programs paused if the toy is killed. Without it the next toy to
+    /// start resumes them.</summary>
+    private static void StartUsersWatcher(OllamaUsersPause users)
+    {
+        try
+        {
+            using var _ = System.Diagnostics.Process.Start(users.WatcherStartInfo());
+            Log.Info("other job", "watcher started: the programs paused are resumed when the toy's process ends");
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Warn("other job", "could not start the watcher for the programs paused; if the toy is killed they stay paused until it starts again", e);
+        }
+    }
+
+    /// <summary>Stops looking for other programs using Ollama and lets the ones paused go on.</summary>
+    private void ReleaseOllamaUsers()
+    {
+        _stopSweeping.Cancel();
+        _ollamaUsers?.ResumeAll();
+    }
 
     /// <summary>Pauses the other job named in the settings, if any, and once the toy holds it paused starts the
     /// watcher that resumes it when the toy's process ends, however it ends. Never fails.</summary>
@@ -806,6 +863,7 @@ public sealed class ToyHost : IDisposable
         // Everything that asks Ollama has stopped (the pictures after Quit are done by now), so another job the toy
         // paused may have it back.
         Log.Safely("other job", "letting the paused job go on", ReleaseOtherJob);
+        Log.Safely("other job", "letting the other programs using Ollama go on", ReleaseOllamaUsers);
         Log.Safely("ollama", "closing the connection to Ollama", _ollamaHttp.Dispose);
         // The cut-out models are closed only once the worker has stopped: a cut it is still running cannot be
         // interrupted, so closing under it would hold the window; the process ending reclaims them instead.

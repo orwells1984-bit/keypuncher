@@ -28,7 +28,9 @@ public sealed partial class WikimediaPhotoFinder(HttpClient http) : IPhotoFinder
     private static readonly string[] BitmapExtensions = [".jpg", ".jpeg", ".png", ".webp"];
 
     /// <summary>The article and what it points at; nothing found is an article with nothing in it.</summary>
-    private sealed record Article(string? Title, string? Canonical, string? Item, string? LeadFileTitle, string? LeadUrl)
+    /// <param name="Loose">Why the article may be about something wider than the thing (a search hit whose title does
+    /// not say the name, only its text); its pictures then wait for the picture check. Null for the thing's own article.</param>
+    private sealed record Article(string? Title, string? Canonical, string? Item, string? LeadFileTitle, string? LeadUrl, string? Loose = null)
     {
         public static readonly Article None = new(null, null, null, null, null);
     }
@@ -137,7 +139,9 @@ public sealed partial class WikimediaPhotoFinder(HttpClient http) : IPhotoFinder
             var description = root.TryGetProperty("description", out var d) ? d.GetString() : null;
             if (!Fits(description, category)) { notes.Add($"{title} ({description ?? "no description"}) is not {Describe(category)}"); continue; }
             notes.Add($"took the article {title} ({description})");
-            return Read(root);
+            // "Vehicle for hire" for a water taxi brought a Citi-branded bicycle cab into play (2026-11-30): an article
+            // whose title does not say the name is about something wider, so what it shows waits for the check.
+            return TitleSays(title, name) ? Read(root) : Read(root) with { Loose = $"from the article {title}, which only mentions {name}" };
         }
         return Article.None;
 
@@ -307,6 +311,7 @@ public sealed partial class WikimediaPhotoFinder(HttpClient http) : IPhotoFinder
             FileTitle: c.Facts.FileTitle, FileUrl: original, DescriptionUrl: c.DescriptionUrl, Artist: c.Artist, Credit: c.Credit,
             LicenseShortName: c.Facts.LicenseShortName, LicenseUrl: c.LicenseUrl, Attribution: c.Attribution, Sha1: c.Sha1,
             Width: c.Facts.Width, Height: c.Facts.Height, Mime: c.Facts.Mime, How: how);
+        if (article.Loose is { } loose) doubt = doubt is null ? loose : $"{doubt}; {loose}";
         return new FoundPhoto(provenance, download, doubt);
     }
 
@@ -365,6 +370,8 @@ public sealed partial class WikimediaPhotoFinder(HttpClient http) : IPhotoFinder
         "vehicle", "car", "automobile", "aircraft", "airplane", "aeroplane", "helicopter", "ship", "boat", "train", "locomotive", "truck",
         "lorry", "tractor", "bicycle", "motorcycle", "bus", "tram", "submarine", "rocket", "spacecraft", "van", "scooter", "airliner", "ferry",
         "sailing", "steamship", "railway", "carriage", "wagon", "cart", "sled", "balloon", "glider", "jet", "tank", "excavator", "digger",
+        // "Water taxi (Public or private transportation vessel)" was passed over for "Vehicle for hire" (2026-11-30).
+        "vessel", "watercraft", "yacht", "canoe", "kayak", "hovercraft", "hydrofoil", "catamaran", "dinghy", "raft", "barge", "tugboat",
     ];
     private static readonly string[] NotObjectWords =
     [
@@ -386,22 +393,29 @@ public sealed partial class WikimediaPhotoFinder(HttpClient http) : IPhotoFinder
 
     /// <summary>Whether a search hit is plainly about the name: its title says every word of three letters or more of
     /// the name (a plural allowed), or its snippet says the whole name.</summary>
+    /// <summary>Whether a title says every word of three letters or more of the name, a plural allowed.</summary>
+    public static bool TitleSays(string title, string name)
+    {
+        var wanted = NameWords(name).Where(w => w.Length >= 3).ToList();
+        if (wanted.Count == 0) wanted = [.. NameWords(name)];
+        var own = NameWords(title);
+        return wanted.All(w => own.Any(t => SameName(t, w)));
+    }
+
+    private static string[] NameWords(string text) => text.ToLowerInvariant().Split([' ', ',', '.', ';', ':', '(', ')', '-', '/', '\''], StringSplitOptions.RemoveEmptyEntries);
+    private static bool SameName(string a, string b) => a == b || a == b + "s" || b == a + "s" || a == b + "es" || b == a + "es";
+
     public static bool Named(string title, string? snippet, string name)
     {
-        static string[] Words(string text) => text.ToLowerInvariant().Split([' ', ',', '.', ';', ':', '(', ')', '-', '/', '\''], StringSplitOptions.RemoveEmptyEntries);
-        static bool SameWord(string a, string b) => a == b || a == b + "s" || b == a + "s" || a == b + "es" || b == a + "es";
-        var wanted = Words(name).Where(w => w.Length >= 3).ToList();
-        if (wanted.Count == 0) wanted = Words(name).ToList();
         // The title has to say every word of the name. Sharing one word was not enough: "Berry" for "beach berry"
         // brought a barberry, "Red Ball Express" and "Beach volleyball" for "beach ball" brought army trucks and
         // players. A title that says less is only taken when its snippet says the name whole.
-        var own = Words(title);
-        if (wanted.All(w => own.Any(t => SameWord(t, w)))) return true;
+        if (TitleSays(title, name)) return true;
         if (Plain(snippet) is not { } text) return false;
-        var said = Words(text);
-        var all = Words(name);
+        var said = NameWords(text);
+        var all = NameWords(name);
         for (var i = 0; i + all.Length <= said.Length; i++)
-            if (all.Select((w, j) => SameWord(said[i + j], w)).All(same => same)) return true;
+            if (all.Select((w, j) => SameName(said[i + j], w)).All(same => same)) return true;
         return false;
     }
 
