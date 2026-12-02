@@ -92,6 +92,8 @@ public sealed class ToyHost : IDisposable
         Log.Info("windows", $"keyboard hook installed; Win+L {(_lock.Active ? "turned off for this run" : "left as it was")}");
         _mouseExit = new MouseExitHook(EmergencyExit);
         if (_mouseExit.Installed) Log.Info("windows", $"emergency exit ready: {MouseExitGesture.HowTo}, wherever the pointer is");
+        if (XboxMode.IsOff() == true) Log.Info("windows", XboxMode.Summary());
+        else Log.Warn("windows", XboxMode.Summary());
 
         var ollama = new Uri(Environment.GetEnvironmentVariable("OLLAMA_HOST") is { Length: > 0 } host
             ? (host.Contains("://") ? host : "http://" + host)
