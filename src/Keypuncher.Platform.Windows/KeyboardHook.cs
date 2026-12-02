@@ -43,6 +43,7 @@ public sealed class KeyboardHook : IDisposable
     private uint _threadId;
     private bool _ctrl, _shift;
     private long _lastLateLog;
+    private volatile bool _released;
 
     /// <param name="onKey">Called on the hook thread for every key, with whether the toy's window is in front;
     /// keep it short (enqueue and return).</param>
@@ -67,6 +68,10 @@ public sealed class KeyboardHook : IDisposable
 
     /// <summary>False if the Icelandic layout could not be loaded and the account's layout is used instead.</summary>
     public bool UsingIcelandicLayout { get; private set; }
+
+    /// <summary>From now on every key goes straight to Windows, before the hook is even taken out: the emergency exit
+    /// gives the keyboard back at once, whatever the toy's mode and whichever window is in front.</summary>
+    public void Release() => _released = true;
 
     public void Dispose()
     {
@@ -143,7 +148,7 @@ public sealed class KeyboardHook : IDisposable
 
     private IntPtr Handle(int nCode, IntPtr wParam, IntPtr lParam)
     {
-        if (nCode < 0) return CallNextHookEx(_hook, nCode, wParam, lParam);
+        if (nCode < 0 || _released) return CallNextHookEx(_hook, nCode, wParam, lParam);
 
         var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
         // The toy's own synthesized keys (the releases at the end) go straight to Windows.
