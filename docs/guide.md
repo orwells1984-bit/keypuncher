@@ -73,6 +73,16 @@ while it is in front; use the grown-up exit below to get back.
   fills); six shapes appear in a row and the top left names four of them. Tap those four in that order within 20 seconds.
   A palm or a child lying on the screen is too many touches, a slap is too short, a tap on any other shape ends the
   challenge, and the shapes move every time, so copying where a grown-up tapped does not work. Taps keep playing meanwhile.
+- **Emergency exit:** hold the right mouse button down and click the left button 5 times within 6 seconds, anywhere on
+  any screen. The keyboard goes back to Windows at once and the toy closes without the picture check after Quit (if it
+  has not closed within 15 s, it ends its own process; the next start puts back what a killed run left). It is for when
+  the toy is covered or the keyboard reaches nothing: on 2026-12-02 a child's keys put Windows into its Xbox full screen
+  mode over the toy, the toy kept every key, and the word for the grown-up exit was hidden. Win+F11 then leaves the Xbox
+  mode. A palm pressing both buttons, mashing and taps on a touch screen do not give it.
+- **Xbox mode:** Win+F11 starts Windows' Xbox full screen mode by a route no keyboard hook can stop (the child's Right
+  Win then F11 did, on 2026-11-26 and 2026-12-02). Turn it off in Settings > Gaming > Xbox mode. The toy logs at start-up,
+  and the grown-ups' page says, whether it is off (an empty `GamingHomeApp` under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\GamingConfiguration`).
 - **Recording:** grown-ups' page, *Record voices*. Space starts and stops; each clip is trimmed,
   levelled, saved, played back, and the next one comes up. Left arrow redoes the last one.
   Until a clip is recorded the toy stays quiet for letters, and uses a Windows voice for numbers and
@@ -194,7 +204,7 @@ What the keyboard can and cannot do while the toy runs:
   window back and writes which window it was in keypuncher.log). If play stops taking keys for 3 s (the toy hangs),
   ordinary typing goes to the window in front again.
 - On the grown-ups' pages and in the small window after Quit, typing works, but the keys Windows itself acts on stay
-  off: the Win key and every Win shortcut (Start, Game Bar Win+G, the Xbox full screen experience Win+F11, Win+Tab,
+  off: the Win key and every Win shortcut (Start, Game Bar Win+G, the Xbox full screen experience Win+F11 (which still gets through: see Xbox mode above), Win+Tab,
   Win+D, Narrator, Magnifier, the Copilot key), Alt+Tab, Alt+Esc, Alt+F4, Alt+Space, Alt+Shift (input language),
   Ctrl+Esc, Ctrl+Shift+Esc, the menu key, Print Screen, and the volume, media, browser, mail and sleep keys.
 - The Sticky, Filter, Toggle and Mouse Keys and High Contrast shortcuts are off from start-up until the toy closes,

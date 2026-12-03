@@ -79,7 +79,8 @@ dotnet run --project src/Keypuncher.App
 ```
 
 The toy covers the screen. Press **Ctrl+Shift+Q** and type the word shown to reach the grown-ups'
-page, where you can quit.
+page, where you can quit. If something covers the toy or the keyboard stops answering, hold the right mouse
+button down and click the left button five times: the toy gives the keyboard back and closes at once.
 
 To see it without Windows: `dotnet run --project tools/Keypuncher.Preview -- --out preview --keys "sól 3 köttur"`
 writes PNG frames and a WAV of a scripted session.

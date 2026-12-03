@@ -166,6 +166,8 @@ public sealed class ParentPage : ContentPage
                  + $"Drawing: {PlayPage.FramesPerSecond:0} frames a second.  "
                  + $"Things: {host.World.Live.Count} live, {host.World.Baked.Count} in the background.",
         });
+        layout.Add(new Label { Text = $"Emergency exit, for when the toy is covered or the keyboard does nothing (Windows' Xbox mode, say): {MouseExitGesture.HowTo}. The keyboard goes back to Windows at once and the toy closes without the picture check. Then Win+F11 leaves the Xbox full screen mode. It works over any window, and taps on the screen cannot give it." });
+        layout.Add(new Label { Text = XboxMode.Summary() });
         layout.Add(_lockStatus);
         layout.Add(_lockButton);
         RefreshLock();

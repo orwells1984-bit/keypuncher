@@ -90,6 +90,10 @@ public sealed class ToyHost : IDisposable
         Log.Info("windows", _shortcuts.Summary);
         _lock = new LockShortcut();
         Log.Info("windows", $"keyboard hook installed; Win+L {(_lock.Active ? "turned off for this run" : "left as it was")}");
+        _mouseExit = new MouseExitHook(EmergencyExit);
+        if (_mouseExit.Installed) Log.Info("windows", $"emergency exit ready: {MouseExitGesture.HowTo}, wherever the pointer is");
+        if (XboxMode.IsOff() == true) Log.Info("windows", XboxMode.Summary());
+        else Log.Warn("windows", XboxMode.Summary());
 
         var ollama = new Uri(Environment.GetEnvironmentVariable("OLLAMA_HOST") is { Length: > 0 } host
             ? (host.Contains("://") ? host : "http://" + host)
@@ -471,6 +475,59 @@ public sealed class ToyHost : IDisposable
     public WorldStore WorldStore { get; }
     public ToyEngine Engine { get; }
     public KeyboardHook Keyboard { get; }
+
+    private readonly MouseExitHook _mouseExit;
+    private int _emergency;
+
+    /// <summary>How long the toy may take to close normally after the emergency exit before it ends its own process.
+    /// Whatever it has not done by then (saving the world, putting the shortcuts back) is lost or done by the next
+    /// start, which already puts back the shortcuts of a run that was killed.</summary>
+    public static readonly TimeSpan EmergencyPatience = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// The grown-ups' emergency exit (<see cref="MouseExitGesture"/>), called on a thread of its own by the mouse hook.
+    /// The keyboard goes back to Windows at once, before anything else, so the grown-up can get out of whatever covered
+    /// the toy (Win+F11 leaves the Xbox full screen mode); then the toy closes the normal way, without the picture check
+    /// after Quit, and if that has not ended the process within <see cref="EmergencyPatience"/>, the process ends anyway.
+    /// It works on every page and in every mode, and does not need the toy's window to be seen, in front or answering.
+    /// </summary>
+    private void EmergencyExit()
+    {
+        if (Interlocked.Exchange(ref _emergency, 1) != 0) return;
+        Keyboard.Release();
+        _handedBack = true;
+        Log.Warn("app", $"emergency exit: a grown-up chose to {MouseExitGesture.HowTo}; the keyboard is back with Windows and the toy closes now"
+            + $" (window in front: {Foreground.Describe()})");
+        Log.Safely("windows", "releasing keys left held", () => HeldKeys.ReleaseModifiers("at the emergency exit"));
+        Log.Safely("pictures", "stopping the picture check", _stopChecks.Cancel);
+        Log.Flush(TimeSpan.FromSeconds(1));
+
+        new Thread(() =>
+        {
+            Thread.Sleep(EmergencyPatience);
+            Log.Warn("app", $"the toy had not closed {EmergencyPatience.TotalSeconds:0} s after the emergency exit; ending the process");
+            Log.Flush(TimeSpan.FromSeconds(1));
+            // Environment.Exit waits for nothing the toy owns, but if it should hang the process is killed anyway.
+            new Thread(() => { Thread.Sleep(3000); System.Diagnostics.Process.GetCurrentProcess().Kill(); }) { IsBackground = true }.Start();
+            Environment.Exit(3);
+        }) { IsBackground = true, Name = "Emergency exit watchdog" }.Start();
+
+        try
+        {
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                Story("a grown-up used the emergency exit with the mouse; the toy closes at once");
+                if (Application.Current is { } app) app.Quit();
+            });
+        }
+        catch (Exception e)
+        {
+            // No window yet (the very start): nothing to close the normal way.
+            Log.Warn("app", "the toy's window could not be asked to close; ending the process", e);
+            Log.Flush(TimeSpan.FromSeconds(1));
+            Environment.Exit(3);
+        }
+    }
     /// <summary>Win+L being off while the toy runs, and the grown-up's one-time permission it may need.</summary>
     public LockShortcut WinL => _lock;
     public DirectorLoop Director { get; }
@@ -855,6 +912,7 @@ public sealed class ToyHost : IDisposable
         // A picture check under way stops at once; the process ending does not wait for it.
         Log.Safely("pictures", "stopping the picture check", _stopChecks.Cancel);
         Log.Safely("app", "removing the keyboard hook", Keyboard.Dispose);
+        Log.Safely("app", "removing the mouse hook", _mouseExit.Dispose);
         Log.Safely("windows", "releasing keys left held", () => HeldKeys.ReleaseModifiers(_handedBack ? "as the toy closes" : "as the keyboard is given back"));
         Log.Safely("app", "putting the accessibility shortcuts back", _shortcuts.Dispose);
         Log.Safely("app", "putting Win+L back", _lock.Dispose);
@@ -1027,6 +1085,8 @@ public sealed class ToyHost : IDisposable
         Interlocked.Exchange(ref _lastFrontTry, now);
         var first = !_awayFromFront;
         _awayFromFront = true;
+        // Keys can come before the window and its main thread exist (2026-12-02 18:00: "Unable to find main thread").
+        if (Application.Current is null || WindowHandle == IntPtr.Zero) return;
         MainThread.BeginInvokeOnMainThread(() =>
         {
             if (_mode != HostMode.Play || _handedBack) return;
