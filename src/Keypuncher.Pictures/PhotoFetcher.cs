@@ -83,6 +83,15 @@ public sealed class PhotoFetcher : IPictureFetcher
             return FetchOutcome.AlreadyHave;
         }
         var sidecar = _folder.ReadSidecar(slug);
+        // A picture already waiting out of play for the checker answers the ask, whoever asks again: fetched again, the
+        // waiting one was counted as turned down, unseen, and the next photo went straight into play (the bicycle,
+        // 2026-12-03). Only a grown-up asking for another, who has seen the waiting one, gets a new photo.
+        if (sidecar is { AwaitsCheck: true } && _folder.IsHidden(slug) && !_folder.HasPicture(slug) && wanted?.Reason != AskedForAnother)
+        {
+            _folder.Wanted.Remove(slug);
+            Note($"{name}: a picture of it is already waiting for the picture check");
+            return FetchOutcome.AlreadyHave;
+        }
         // A photo that takes the place of one the checker turned down waits, out of play, for the checker to see it
         // too: the first photo of a thing is the search's best, and the ones after it are worse more often.
         var hold = _folder.IsHidden(slug) && sidecar is { Check.Passed: false } && wanted?.Reason != AskedForAnother;
@@ -146,7 +155,8 @@ public sealed class PhotoFetcher : IPictureFetcher
         // With a picture in play, its photo and story stay on disk until the new cut-out lands: a failed cut must
         // not leave the old picture credited to a photo nobody sees.
         // So does a photo the search itself doubted (a drawing rather than a photo).
-        hold |= photo.Doubt is not null;
+        // Not one from the article's body when a grown-up asked for another: that one is theirs to judge.
+        hold |= photo.Doubt is not null && !(wanted.Reason == AskedForAnother && photo.Doubt == WikimediaPhotoFinder.FromArticleBody);
         // And every picture of an extinct animal: there is no photo of one, so what comes is a painting, a model or
         // worse (two manuscript pages for Steller's sea cow, shown to the child for a whole play each). Not when a
         // grown-up asked for another: that one is theirs to judge.

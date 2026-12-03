@@ -178,6 +178,7 @@ public sealed class WikimediaPhotoFinderTests
 
         Assert.Equal("File:Sable antelope male.jpg", search.Photo!.Provenance.FileTitle);
         Assert.Equal("a picture in the article", search.Photo.Provenance.How);
+        Assert.Equal(WikimediaPhotoFinder.FromArticleBody, search.Photo.Doubt);
         Assert.Contains(web.Requests, r => r.EndsWith("en.wikipedia.org/api/rest_v1/page/media-list/Sable_antelope"));
         Assert.DoesNotContain(web.Requests, r => r.Contains("poster art"));
         Assert.DoesNotContain(web.Requests, r => r.Contains("inaturalist"));

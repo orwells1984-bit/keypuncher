@@ -22,6 +22,19 @@ public sealed class ToyNamesTests
     public void A_nursery_name_is_looked_up_under_its_real_name(string name, RealCategory category, string real, RealCategory realCategory) =>
         Assert.Equal((real, realCategory), ToyNames.LookUp(name, category));
 
+    /// <summary>The parasaurolophus was filed Animal by an old play, so restorations of it failed for "digitally
+    /// rendered" while the allosaurus beside it passed as "a model" (2026-12-03).</summary>
+    [Theory]
+    [InlineData("parasaurolophus", RealCategory.Animal, RealCategory.ExtinctAnimal)]
+    [InlineData("thylacine", RealCategory.Animal, RealCategory.ExtinctAnimal)]
+    [InlineData("woolly mammoth", RealCategory.Animal, RealCategory.ExtinctAnimal)]
+    [InlineData("ammonite", RealCategory.Animal, RealCategory.ExtinctAnimal)]
+    [InlineData("sloth", RealCategory.Animal, RealCategory.Animal)]
+    [InlineData("lion", RealCategory.Animal, RealCategory.Animal)]
+    [InlineData("dodo", RealCategory.Object, RealCategory.Object)]
+    public void A_well_known_extinct_animal_filed_as_a_living_one_is_read_as_extinct(string name, RealCategory filed, RealCategory read) =>
+        Assert.Equal((name, read), ToyNames.LookUp(name, filed));
+
     [Fact]
     public async Task The_finder_asks_for_the_real_name_and_nothing_for_an_invented_thing()
     {
