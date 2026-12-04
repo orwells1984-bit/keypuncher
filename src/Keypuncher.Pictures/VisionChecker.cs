@@ -305,6 +305,9 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
                 // "five-armed starfish", "three-dimensional": the number says how the thing is made, not how many.
                 if (Hyphenated(sentence, matches[i]) || pair is "three dimensional" or "two dimensional") continue;
                 if (clustered) continue;
+                // "a single, ripe bitter orange ... with several other oranges visible in the background": the others
+                // are behind the one the picture is of, which the cut-out keeps (2026-12-04).
+                if (i + 1 < words.Count && words[i + 1] is "other" && words.Take(i).Any(w => w is "single" or "one")) continue;
                 if (Many.Contains(word) && Followed(words, i + 1, own)) return word;
                 if (pair is not null && ManyPairs.Contains(pair) && Followed(words, i + 2, own)) return pair;
             }

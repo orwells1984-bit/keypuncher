@@ -393,6 +393,13 @@ public sealed class OllamaVisionTests
     public void A_fruit_on_a_branch_passes(string saw, string name) =>
         Assert.Null(OllamaVision.GiveAway(saw, name, RealCategory.Plant));
 
+    [Fact]
+    public void Others_behind_a_single_one_pass_but_a_group_still_fails()
+    {
+        Assert.Null(OllamaVision.GiveAway("a single duck on a pond with two other ducks far behind it", "duck", RealCategory.Animal));
+        Assert.Equal("several", OllamaVision.GiveAway("several other ducks on a pond", "duck", RealCategory.Animal));
+    }
+
     /// <summary>Both passed on 2026-11-15: the checker counted in digits, which only the animal rule read.</summary>
     [Theory]
     [InlineData("The image shows a display of fresh mangoes arranged in several painted metal bowls on a wooden table, with approximately 50-60 mangoes of varying colors and stages of ripeness visible. It is a realistic photograph of the fruit.", "mango", RealCategory.Plant, "bowls")]

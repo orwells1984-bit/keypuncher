@@ -242,11 +242,13 @@ public sealed class FactChecker(ILanguageModel model, PromptVariant? variant = n
     }
 
     /// <summary>Whether a living animal or plant is found <paramref name="here"/>, by <see cref="FoundHerePrompt"/>.
-    /// Only a plain "no" turns it down: the small model is unsure of most places (asked whether a linden tree grows at
-    /// Lake Bled, it was unsure of nearly every real case). No answer is not a no.</summary>
+    /// Only a plain "no" turns it down: the small model is unsure of most real cases (a linden tree at Lake Bled). It
+    /// is asked with the gentle system prompt: under the strict one qwen3:4b said "unsure" to 8 of 10 things in the
+    /// wrong place; under the gentle one it said "no" to all 12 of a bench of wrong places and wrongly to 1 of 24 right
+    /// ones (the arctic fox at Reynisfjara), 2026-12-04. No answer is not a no.</summary>
     public async Task<bool> FoundHereAsync(string subject, RealCategory category, string here, CancellationToken cancellationToken = default)
     {
-        var result = await model.GenerateJsonAsync(System, FoundHerePrompt(subject, category, here), VerdictSchema, cancellationToken);
+        var result = await model.GenerateJsonAsync(SecondLookSystem, FoundHerePrompt(subject, category, here), VerdictSchema, cancellationToken);
         return !(result.Json?.RootElement.TryGetProperty("verdict", out var v) == true && v.ValueKind == JsonValueKind.String && v.GetString() == "no");
     }
 
