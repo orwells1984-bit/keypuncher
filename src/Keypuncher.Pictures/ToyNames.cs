@@ -26,9 +26,13 @@ public static class ToyNames
     public static bool IsInvented(string name) => Invented.Contains(name.Trim());
 
     /// <summary>What to look for on the web for a thing of this name: the encyclopaedia's name and the right
-    /// category for a nursery name, else the name and category as given.</summary>
+    /// category for a nursery name, else the name and category as given. A well-known extinct animal filed as an
+    /// animal alive today is read as extinct: the parasaurolophus, filed Animal by an old play, had every restoration
+    /// of it failed for "digitally rendered" while the allosaurus beside it passed as "a model" (2026-12-03).</summary>
     public static (string Name, RealCategory Category) LookUp(string name, RealCategory category) =>
-        Nursery.TryGetValue(name.Trim(), out var real) ? real : (name, category);
+        Nursery.TryGetValue(name.Trim(), out var real) ? real
+        : category == RealCategory.Animal && RealThingRules.WellKnownKind(name.Trim()) == RealCategory.ExtinctAnimal ? (name, RealCategory.ExtinctAnimal)
+        : (name, category);
 }
 
 /// <summary>A finder that looks nursery names up under their encyclopaedia names, and finds nothing for invented ones.</summary>

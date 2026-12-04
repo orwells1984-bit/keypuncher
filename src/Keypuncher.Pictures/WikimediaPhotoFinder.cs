@@ -37,6 +37,10 @@ public sealed partial class WikimediaPhotoFinder(HttpClient http) : IPhotoFinder
 
     private sealed record Candidate(FileFacts Facts, string DescriptionUrl, string? ThumbUrl, string? Artist, string? Credit, string? LicenseUrl, string? Attribution, string? Sha1);
 
+    /// <summary>The doubt on a photo taken from the body of the article rather than Wikidata, the lead picture or
+    /// iNaturalist: it may show a part, a product or something beside the thing, so it waits for the picture check.</summary>
+    public const string FromArticleBody = "from further down the article, not its main picture";
+
     public async Task<PhotoSearch> FindAsync(string name, RealCategory category, IReadOnlyCollection<string> exclude, CancellationToken ct = default)
     {
         var notes = new List<string>();
@@ -47,7 +51,7 @@ public sealed partial class WikimediaPhotoFinder(HttpClient http) : IPhotoFinder
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             // Looks one Commons file up and vets it; the first clean one wins, a doubtful one waits in reserve.
-            async Task<FoundPhoto?> Consider(string fileTitle, string how)
+            async Task<FoundPhoto?> Consider(string fileTitle, string how, string? doubt = null)
             {
                 fileTitle = NormalTitle(fileTitle);
                 if (!seen.Add(fileTitle)) return null;
@@ -56,9 +60,9 @@ public sealed partial class WikimediaPhotoFinder(HttpClient http) : IPhotoFinder
                 if (candidate is null) { notes.Add($"{fileTitle}: not on Commons"); return null; }
                 var verdict = PhotoRules.Vet(candidate.Facts, category, name);
                 if (verdict is null && Composite(candidate) is { } composite) verdict = (Rejection.Hard, $"credit says {composite}");
-                if (verdict is null) return await ReadyAsync(candidate, article, how, null, ct);
+                if (verdict is null) return await ReadyAsync(candidate, article, how, doubt, ct);
                 notes.Add($"{fileTitle}: {verdict.Value.Why}");
-                if (verdict.Value.Kind == Rejection.Soft) soft ??= await ReadyAsync(candidate, article, how, verdict.Value.Why, ct);
+                if (verdict.Value.Kind == Rejection.Soft) soft ??= await ReadyAsync(candidate, article, how, doubt is null ? verdict.Value.Why : $"{verdict.Value.Why}; {doubt}", ct);
                 return null;
             }
 
@@ -81,7 +85,9 @@ public sealed partial class WikimediaPhotoFinder(HttpClient http) : IPhotoFinder
 
             if (article.Title is { } page)
                 foreach (var title in (await ArticleImagesAsync(article.Canonical ?? page.Replace(' ', '_'), ct)).Where(t => !NormalTitle(t).Equals(NormalTitle(article.LeadFileTitle ?? ""), StringComparison.OrdinalIgnoreCase)).Take(2))
-                    if (await Consider(title, "a picture in the article") is { } found) return PhotoSearch.Found(found, notes);
+                    // The pictures further down an article show its subject from every side: the "date" that was the sawn
+                    // trunk of a date palm was on screen for seven minutes of a play (2026-12-03). They wait for the check.
+                    if (await Consider(title, "a picture in the article", FromArticleBody) is { } found) return PhotoSearch.Found(found, notes);
 
             if (soft is not null) return PhotoSearch.Found(soft, notes);
             return PhotoSearch.Nothing(article.Title is null ? "no article" : "no photo found", notes);

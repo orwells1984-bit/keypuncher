@@ -62,6 +62,67 @@ public sealed class PhotoFetcherTests : IDisposable
         Assert.Contains(_log, l => l.Contains("waits for the picture check"));
     }
 
+    /// <summary>The bicycle's replacement photo waited for the check; a second fetch counted it as turned down, unseen,
+    /// and put the next photo straight into play (2026-12-03).</summary>
+    [Fact]
+    public async Task A_picture_waiting_for_the_check_is_not_fetched_over()
+    {
+        await Fetcher().FetchAsync("dodo", RealCategory.ExtinctAnimal);
+        Assert.True(_folder.ReadSidecar("dodo")!.AwaitsCheck);
+        _folder.Wanted.Add("dodo", RealCategory.ExtinctAnimal, _now);
+        _folder.Wanted.Bump("dodo", "the picture check failed it", _now, exclude: "File:Older.jpg");
+        _finder.Answer = PhotoSearch.Found(FakePhotoFinder.Photo("File:Another.jpg", Download), []);
+        var calls = _cutOut.Calls;
+
+        var outcome = await Fetcher().FetchAsync("dodo", RealCategory.ExtinctAnimal);
+
+        Assert.Equal(FetchOutcome.AlreadyHave, outcome);
+        Assert.Equal(calls, _cutOut.Calls);
+        Assert.Equal("File:Sable antelope male.jpg", _folder.ReadSidecar("dodo")!.Photo!.FileTitle);
+        Assert.True(_folder.ReadSidecar("dodo")!.AwaitsCheck);
+        Assert.False(_folder.HasPicture("dodo"));
+        Assert.Null(_folder.Wanted.Get("dodo"));
+        Assert.Contains(_log, l => l.Contains("already waiting for the picture check"));
+    }
+
+    [Fact]
+    public async Task A_grown_up_asking_for_another_gets_one_though_a_picture_waits_for_the_check()
+    {
+        await Fetcher().FetchAsync("sable antelope", RealCategory.Animal);
+        _finder.Answer = PhotoSearch.Found(FakePhotoFinder.Photo("File:Held.jpg", Download, "a drawing or painting rather than a photo"), []);
+        _folder.Wanted.Add("sable antelope", RealCategory.Animal, _now);
+        _folder.Wanted.Bump("sable-antelope", PhotoFetcher.AskedForAnother, _now, countTry: false, exclude: "File:Sable antelope male.jpg");
+        await Fetcher().FetchAsync("sable antelope", RealCategory.Animal);
+        Assert.True(_folder.ReadSidecar("sable-antelope")!.AwaitsCheck);
+
+        _folder.Wanted.Add("sable antelope", RealCategory.Animal, _now);
+        _folder.Wanted.Bump("sable-antelope", PhotoFetcher.AskedForAnother, _now, countTry: false, exclude: "File:Held.jpg");
+        _finder.Answer = PhotoSearch.Found(FakePhotoFinder.Photo("File:Third.jpg", Download), []);
+        var outcome = await Fetcher().FetchAsync("sable antelope", RealCategory.Animal);
+
+        Assert.Equal(FetchOutcome.Pictured, outcome);
+        Assert.Equal("File:Third.jpg", _folder.ReadSidecar("sable-antelope")!.Photo!.FileTitle);
+        Assert.True(_folder.HasPicture("sable-antelope"));
+    }
+
+    /// <summary>A "date" shown as the sawn trunk of a date palm, a picture from further down the article, was in play
+    /// for seven minutes before the check (2026-12-03).</summary>
+    [Fact]
+    public async Task A_photo_from_the_body_of_the_article_waits_for_the_check_unless_a_grown_up_asked_for_another()
+    {
+        _finder.Answer = PhotoSearch.Found(FakePhotoFinder.Photo("File:Trunk.jpg", Download, WikimediaPhotoFinder.FromArticleBody), []);
+        await Fetcher().FetchAsync("date", RealCategory.Plant);
+        Assert.False(_folder.HasPicture("date"));
+        Assert.True(_folder.ReadSidecar("date")!.AwaitsCheck);
+
+        _folder.Wanted.Add("date", RealCategory.Plant, _now);
+        _folder.Wanted.Bump("date", PhotoFetcher.AskedForAnother, _now, countTry: false, exclude: "File:Trunk.jpg");
+        _finder.Answer = PhotoSearch.Found(FakePhotoFinder.Photo("File:Fruit.jpg", Download, WikimediaPhotoFinder.FromArticleBody), []);
+        await Fetcher().FetchAsync("date", RealCategory.Plant);
+        Assert.True(_folder.HasPicture("date"));
+        Assert.Equal("File:Fruit.jpg", _folder.ReadSidecar("date")!.Photo!.FileTitle);
+    }
+
     [Fact]
     public async Task Without_the_cut_out_model_the_photo_is_kept_and_the_thing_stays_wanted_without_a_try_counted()
     {
