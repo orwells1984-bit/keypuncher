@@ -346,6 +346,24 @@ public static class RealThingRules
         return a == b || a + "s" == b || b + "s" == a || a + "es" == b || b + "es" == a;
     }
 
+    /// <summary>Whether one of two names is the other with words in front ("mammoth" and "woolly mammoth"), so the two
+    /// are one animal to a child. On 2026-12-04 "wooly mammoth" went into the world and "mammoth" two minutes later on
+    /// another key. A shorter name that is one of the toy's built-in things (bear, fish, bird) does not count
+    /// against a longer one: "brown bear" beside the built-in bear is a real kind of its own, as the prompt asks for.</summary>
+    public static bool ShortFormOf(string a, string b)
+    {
+        var (wa, wb) = (Tidy(a).Split(' ', StringSplitOptions.RemoveEmptyEntries), Tidy(b).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (wa.Length == 0 || wb.Length == 0 || wa.Length == wb.Length) return false;
+        var (shorter, longer) = wa.Length < wb.Length ? (wa, wb) : (wb, wa);
+        if (BuiltInNames.Contains(string.Join(' ', shorter))) return false;
+        var tail = longer[^shorter.Length..];
+        return shorter.Zip(tail).All(p => SameThing(p.First, p.Second));
+    }
+
+    /// <summary>The names of the toy's built-in things, which are general on purpose.</summary>
+    private static readonly HashSet<string> BuiltInNames =
+        BuiltInRecipes.Palette.Select(r => r.Name.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>Why <paramref name="name"/> cannot be a real thing's ordinary name, or null if it could be.</summary>
     public static string? NameProblem(string name)
     {
@@ -400,7 +418,7 @@ public static class RealThingRules
         // Repeats are told apart without the place in the name: "lake bled ferry" is the ferry already there.
         var key = PlaceKey(subject, request.Place, request.Here);
         if (key.Length == 0 || (request.Place is { } where && where.Split(' ').Any(w => SameThing(w, subject)))) { error = "the place, not a thing in it"; return false; }
-        bool Same(string other) => SameThing(other, subject) || SameThing(PlaceKey(other, request.Place, request.Here), key);
+        bool Same(string other) => SameThing(other, subject) || SameThing(PlaceKey(other, request.Place, request.Here), key) || ShortFormOf(subject, other);
         if (request.GrowInto is null && (request.Existing.Any(Same) || (request.Current is { } now && Same(now))))
         {
             error = "already in the world";

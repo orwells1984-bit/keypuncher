@@ -384,6 +384,22 @@ public sealed class OllamaVisionTests
     public void A_close_up_of_the_whole_thing_passes(string saw, string name, RealCategory category) =>
         Assert.Null(OllamaVision.GiveAway(saw, name, category));
 
+    /// <summary>2026-12-04: "a single, ripe bitter orange hanging from a branch" took a good photo out of play. A fruit
+    /// on a branch is the fruit; "a branch with berries" is still a branch.</summary>
+    [Theory]
+    [InlineData("The image shows a single, ripe, orange bitter orange hanging from a branch with several other oranges visible in the background, surrounded by green leaves.", "bitter orange")]
+    [InlineData("a single red apple on a branch", "apple")]
+    [InlineData("a cut-out image of one ripe plum among a few leaves at a branch tip", "plum")]
+    public void A_fruit_on_a_branch_passes(string saw, string name) =>
+        Assert.Null(OllamaVision.GiveAway(saw, name, RealCategory.Plant));
+
+    [Fact]
+    public void Others_behind_a_single_one_pass_but_a_group_still_fails()
+    {
+        Assert.Null(OllamaVision.GiveAway("a single duck on a pond with two other ducks far behind it", "duck", RealCategory.Animal));
+        Assert.Equal("several", OllamaVision.GiveAway("several other ducks on a pond", "duck", RealCategory.Animal));
+    }
+
     /// <summary>Both passed on 2026-11-15: the checker counted in digits, which only the animal rule read.</summary>
     [Theory]
     [InlineData("The image shows a display of fresh mangoes arranged in several painted metal bowls on a wooden table, with approximately 50-60 mangoes of varying colors and stages of ripeness visible. It is a realistic photograph of the fruit.", "mango", RealCategory.Plant, "bowls")]

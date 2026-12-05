@@ -223,6 +223,35 @@ public sealed class FactChecker(ILanguageModel model, PromptVariant? variant = n
         return !(result.Json?.RootElement.TryGetProperty("verdict", out var v) == true && v.ValueKind == JsonValueKind.String && v.GetString() == "no");
     }
 
+    /// <summary>The plain question whether a living animal or plant is found at the place, asked after the continent and
+    /// climate (<see cref="FitsAsync"/>) agree. Those categories are coarse: on 2026-12-04 a bitter orange passed at
+    /// Bialowieza Forest in Poland as "Europe, Temperate", since it is grown in Spain, and its fact said it grows in
+    /// eastern Poland.</summary>
+    public static string FoundHerePrompt(string subject, RealCategory category, string here)
+    {
+        var (lives, kept) = category == RealCategory.Plant ? ("grows", "growing wild or planted outdoors") : ("lives", "wild or kept outdoors");
+        return $"""
+            Thing: "{subject}"
+            Place: "{here}"
+
+            verdict: "yes" if a {subject} really {lives} at this place or near it, {kept}, all through the year.
+            "no" if it could not: the winters are too cold or the summers too short for it, it is too dry or too wet,
+            it needs the sea or warm weather that the place does not have, or it lives only on other continents.
+            "unsure" if you do not know.
+            """;
+    }
+
+    /// <summary>Whether a living animal or plant is found <paramref name="here"/>, by <see cref="FoundHerePrompt"/>.
+    /// Only a plain "no" turns it down: the small model is unsure of most real cases (a linden tree at Lake Bled). It
+    /// is asked with the gentle system prompt: under the strict one qwen3:4b said "unsure" to 8 of 10 things in the
+    /// wrong place; under the gentle one it said "no" to all 12 of a bench of wrong places and wrongly to 1 of 24 right
+    /// ones (the arctic fox at Reynisfjara), 2026-12-04. No answer is not a no.</summary>
+    public async Task<bool> FoundHereAsync(string subject, RealCategory category, string here, CancellationToken cancellationToken = default)
+    {
+        var result = await model.GenerateJsonAsync(SecondLookSystem, FoundHerePrompt(subject, category, here), VerdictSchema, cancellationToken);
+        return !(result.Json?.RootElement.TryGetProperty("verdict", out var v) == true && v.ValueKind == JsonValueKind.String && v.GetString() == "no");
+    }
+
     /// <summary>The question whether the author's sentence about a thing is true.</summary>
     public static string FactPrompt(string subject, string fact) =>
         $"""
@@ -290,7 +319,11 @@ public sealed class FactChecker(ILanguageModel model, PromptVariant? variant = n
     /// an "unsure" gets a second, gentler look, which an animal or a plant does: the strict first pass turned
     /// away a salamander and a mudfish as "unknown", and a made-up animal name rarely survives the name rules
     /// and the first pass both. With <see cref="PromptVariant.GentleChecker"/> the first look is already the gentle one, so there is no second.</param>
-    public async Task<FactCheck> CheckAsync(string subject, string? growsInto, RealCategory? claimed = null, CancellationToken cancellationToken = default)
+    /// <param name="secondLook">False for a name that is what was left after the site was taken off it: there the
+    /// gentler look turns a fragment into a real animal. On 2026-12-04 the author offered "bialowieza forest wildbo";
+    /// the first look was unsure of "wildbo", and the second called it "a type of wild boar", so it went into the world
+    /// under that name, with no photo to be found.</param>
+    public async Task<FactCheck> CheckAsync(string subject, string? growsInto, RealCategory? claimed = null, CancellationToken cancellationToken = default, bool secondLook = true)
     {
         // A well-known name of the kind claimed needs no call; a growth claim on it is not confirmed, so it is dropped.
         if (TrustWellKnown && claimed is { } c && RealThingRules.WellKnownKind(subject) is { } known && FactCheck.SameKind(known, c))
@@ -298,7 +331,7 @@ public sealed class FactChecker(ILanguageModel model, PromptVariant? variant = n
         var (system, user) = FirstLook(subject, growsInto);
         var first = await AskAsync(system, user, cancellationToken);
         if (_variant.GentleChecker) return first;
-        if (first.Verdict != "unsure" || claimed is not (RealCategory.Animal or RealCategory.Plant)) return first;
+        if (!secondLook || first.Verdict != "unsure" || claimed is not (RealCategory.Animal or RealCategory.Plant)) return first;
         var (system2, user2) = _variant.Arrange(SecondLookSystem, SecondLookPrompt(subject, claimed.Value));
         var second = await AskAsync(system2, user2, cancellationToken);
         // The second look may only turn "unsure" into a verdict; the growsInto claim stays with the first pass.

@@ -293,7 +293,10 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
                 // A bowl that holds things ("in a white bowl", "a bowl of plums"), not the bowl of a spoon or a pipe.
                 if (word is "bowl" && (i + 1 < words.Count && words[i + 1] is "of" || words.Skip(Math.Max(0, i - 4)).Take(i - Math.Max(0, i - 4)).Any(w => w is "in" or "inside" or "into"))) return word;
                 if (category is RealCategory.Vehicle or RealCategory.Object && Living.Contains(word)) return word;
-                if (category == RealCategory.Plant && PlantPart.Contains(word) && (own.Contains("tree") || i > 0 && words[i - 1] is "a" or "one" or "single")) return word;
+                // "Hanging from a branch", "on a branch": the thing is on a branch, not a branch itself (2026-12-04, a
+                // good photo of one bitter orange on its tree).
+                if (category == RealCategory.Plant && PlantPart.Contains(word) && !(i > 1 && OnAPart.Contains(words[i - 2]))
+                    && (own.Contains("tree") || i > 0 && words[i - 1] is "a" or "one" or "single")) return word;
                 var pair = i + 1 < words.Count ? $"{word} {words[i + 1]}" : null;
                 if (pair is not null && NotWholePairs.Contains(pair)) return pair;
                 if (category != RealCategory.ExtinctAnimal && pair is not null && ArtPairs.Contains(pair)) return pair;
@@ -302,6 +305,9 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
                 // "five-armed starfish", "three-dimensional": the number says how the thing is made, not how many.
                 if (Hyphenated(sentence, matches[i]) || pair is "three dimensional" or "two dimensional") continue;
                 if (clustered) continue;
+                // "a single, ripe bitter orange ... with several other oranges visible in the background": the others
+                // are behind the one the picture is of, which the cut-out keeps (2026-12-04).
+                if (i + 1 < words.Count && words[i + 1] is "other" && words.Take(i).Any(w => w is "single" or "one")) continue;
                 if (Many.Contains(word) && Followed(words, i + 1, own)) return word;
                 if (pair is not null && ManyPairs.Contains(pair) && Followed(words, i + 2, own)) return pair;
             }
@@ -441,6 +447,9 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
     /// <summary>Words that say a vehicle or an object is in fact a living thing (the "paddle boat" that was a duck).</summary>
     private static readonly HashSet<string> Living = ["animal", "creature", "bird", "mammal", "reptile", "insect", "fur", "feathers", "beak", "paws", "snout", "whiskers"];
     private static readonly HashSet<string> PlantPart = ["branch", "twig", "sprig"];
+
+    /// <summary>Words before "a branch" that put the thing on the branch rather than make it one.</summary>
+    private static readonly HashSet<string> OnAPart = ["from", "on", "off", "along", "against", "under", "among", "at", "over"];
     /// <summary>Art words that do not count against an extinct animal, which is shown by a life restoration by nature
     /// (a Lodge drawing of a great auk, a palaeo-painting of a brachiosaurus).</summary>
     private static readonly HashSet<string> Art = ["drawing", "drawn", "sketch", "cartoon", "painting", "paintings", "illustration", "artwork", "engraving", "woodcut", "lithograph"];

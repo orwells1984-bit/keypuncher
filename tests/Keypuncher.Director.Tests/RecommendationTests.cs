@@ -160,4 +160,81 @@ public class RecommendationTests
         Assert.Equal(Element.Dry, Habitat.Allowed(Landscape.Forest));
         Assert.Equal(Element.All, Habitat.Allowed(null));
     }
+
+    private static readonly DirectorRequest AtBialowieza = new(0, RecipeKind.Creature, null, [],
+        Place: "that really lives at Bialowieza Forest, Poland", Here: "at Bialowieza Forest, Poland", Landscape: Landscape.Forest);
+
+    private static string Verdict(string verdict) => JsonSerializer.Serialize(new { verdict });
+
+    private static string FitsOnLand() => JsonSerializer.Serialize(new
+    {
+        placeContinent = "Europe", placeClimate = "Temperate", thingContinents = new[] { "Europe" }, thingClimates = new[] { "Temperate" }, thingElements = new[] { "Land" },
+    });
+
+    /// <summary>2026-12-04: "wooly mammoth" went in, then "mammoth" on another key two minutes later.</summary>
+    [Theory]
+    [InlineData("mammoth", "wooly mammoth", true)]
+    [InlineData("woolly mammoth", "mammoth", true)]
+    [InlineData("orange", "bitter orange", true)]
+    [InlineData("fox", "fennec fox", true)]
+    [InlineData("brown bear", "bear", false)]      // the built-in bear is general on purpose; a real kind may join it
+    [InlineData("red fox", "fennec fox", false)]
+    [InlineData("date", "date palm", false)]
+    [InlineData("mammoth", "mammoth", false)]      // the same name is SameThing's
+    public void A_name_that_is_another_with_words_in_front_is_one_thing(string a, string b, bool same) =>
+        Assert.Equal(same, RealThingRules.ShortFormOf(a, b));
+
+    [Fact]
+    public void A_short_or_long_form_of_something_already_there_is_refused()
+    {
+        var extinct = AtBialowieza with { Category = RealCategory.ExtinctAnimal };
+        Assert.False(Build(Pick("mammoth", "ExtinctAnimal", "Elephant"), extinct with { Existing = ["wooly mammoth"] }, out var error));
+        Assert.Equal("already in the world", error);
+        Assert.False(Build(Pick("woolly mammoth", "ExtinctAnimal", "Elephant"), extinct with { Existing = ["mammoth"] }, out error));
+        Assert.Equal("already in the world", error);
+        Assert.True(Build(Pick("brown bear", "Animal", "Bear"), AtBialowieza with { Existing = ["bear"] }, out error), error);
+        Assert.Null(RealThingDirector.NextIdea(extinct with { Existing = ["wooly mammoth"] }, ["mammoth", "mammoths"], []));
+    }
+
+    /// <summary>2026-12-04: "bialowieza forest wildbo" lost its place, and the gentle second look called the "wildbo"
+    /// that was left a wild boar. A name left after the site comes off gets the strict look only.</summary>
+    [Fact]
+    public async Task A_name_left_after_the_site_comes_off_gets_no_gentle_second_look()
+    {
+        var author = new RealThingTests.ScriptedModel(Pick("bialowieza forest wildbo", "Animal", "Blob"), Pick("hazel dormouse", "Animal", "Mouse"));
+        var checker = new RealThingTests.ScriptedModel(Check("unknown", "unsure", "None"), Check("a small rodent", "real", "Animal"), FitsOnLand(), Verdict("yes"));
+        var outcome = await new RealThingDirector(author, new FactChecker(checker)).ProposeAsync(AtBialowieza);
+
+        Assert.Equal("hazel dormouse", outcome.Recipe!.Name);
+        Assert.Equal("wildbo", outcome.Attempts[0].Subject);
+        Assert.Equal("checker: unsure", outcome.Attempts[0].Refused);
+        Assert.DoesNotContain(checker.Prompts, p => p.Contains("\"wildbo\"") && p.Contains("Is this a real kind"));
+    }
+
+    [Fact]
+    public async Task The_strict_look_alone_keeps_unsure()
+    {
+        var model = new RealThingTests.ScriptedModel(Check("unknown", "unsure", "None"), Check("a wild boar", "real", "Animal"));
+        var check = await new FactChecker(model).CheckAsync("wildbo", null, RealCategory.Animal, secondLook: false);
+        Assert.Equal("unsure", check.Verdict);
+        Assert.Single(model.Prompts);
+    }
+
+    /// <summary>2026-12-04: a bitter orange passed at Bialowieza Forest as "Europe, Temperate". A plain "no" to the
+    /// question whether it is found there turns it away; "unsure" does not.</summary>
+    [Fact]
+    public async Task A_plant_the_checker_says_is_not_found_here_is_turned_away()
+    {
+        var plants = AtBialowieza with { Kind = RecipeKind.Plant, Category = RealCategory.Plant, Place = "that really grows at Bialowieza Forest, Poland" };
+        var author = new RealThingTests.ScriptedModel(Pick("bitter orange", "Plant", "Blob"), Pick("lady fern", "Plant", "Wave"));
+        var checker = new RealThingTests.ScriptedModel(
+            Check("a citrus tree", "real", "Plant"), FitsOnLand(), Verdict("no"),
+            Check("a fern", "real", "Plant"), FitsOnLand(), Verdict("unsure"));
+        var outcome = await new RealThingDirector(author, new FactChecker(checker)).ProposeAsync(plants);
+
+        Assert.Equal("lady fern", outcome.Recipe!.Name);
+        Assert.Equal("checker: not found at Bialowieza Forest, Poland", outcome.Attempts[0].Refused);
+        Assert.Contains("winters are too cold", checker.Prompts[2]);
+        Assert.Contains("bitter orange (not found at Bialowieza Forest, Poland)", author.Prompts[1]);
+    }
 }

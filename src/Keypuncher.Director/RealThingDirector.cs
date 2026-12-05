@@ -94,6 +94,7 @@ public sealed class RealThingDirector(ILanguageModel author, FactChecker checker
 
             // A name made from the site ("reynisfjara reindeer") is taken as the thing itself before anything is checked.
             var notes = new List<string>();
+            var stripped = false;
             if (asking.MustBe is null && request.GrowInto is null && RealThingRules.WithoutSite(pick!.Subject, request.Here, request.Place) is { } plain)
             {
                 if (!RealThingRules.TryBuild(pick with { Subject = plain }, asking, out var plainPick, out var plainRecipe, out var plainError))
@@ -104,6 +105,7 @@ public sealed class RealThingDirector(ILanguageModel author, FactChecker checker
                     continue;
                 }
                 notes.Add($"taken as {plain}, not {pick.Subject}");
+                stripped = true;
                 (pick, recipe) = (plainPick!, plainRecipe!);
             }
 
@@ -122,7 +124,7 @@ public sealed class RealThingDirector(ILanguageModel author, FactChecker checker
                 continue;
             }
 
-            var check = await checker.CheckAsync(pick.Subject, pick.GrowsInto, pick.Category, cancellationToken);
+            var check = await checker.CheckAsync(pick.Subject, pick.GrowsInto, pick.Category, cancellationToken, secondLook: !stripped);
 
             // A near miss in the spelling is put right, so the picture search finds it ("lilly pillay" is a lilly pilly).
             if (FactChecker.Respelt(pick.Subject, check.Spelling) is { } respelt)
@@ -188,7 +190,8 @@ public sealed class RealThingDirector(ILanguageModel author, FactChecker checker
 
             // Real, but it must also belong where the scene is.
             if (request.Here is { } here && request.GrowInto is null && filedAs is RealCategory.Animal or RealCategory.Plant
-                && !await checker.FitsAsync(pick.Subject, filedAs, here, request.Landscape, pick.Shape, cancellationToken))
+                && (!await checker.FitsAsync(pick.Subject, filedAs, here, request.Landscape, pick.Shape, cancellationToken)
+                    || !await checker.FoundHereAsync(pick.Subject, filedAs, here, cancellationToken)))
             {
                 attempts.Add(new DirectorAttempt(pick.Subject, pick.Fact, $"checker: not found {here}", check)
                 {
@@ -280,7 +283,8 @@ public sealed class RealThingDirector(ILanguageModel author, FactChecker checker
             if (RealThingRules.NameProblem(name) is not null || attempts.Any(a => RealThingRules.SameThing(a.Subject, name))) continue;
             var key = RealThingRules.PlaceKey(name, request.Place, request.Here);
             if (key.Length == 0 || request.TurnedDownEarlier(name) is not null) continue;
-            bool Same(string other) => RealThingRules.SameThing(other, name) || RealThingRules.SameThing(RealThingRules.PlaceKey(other, request.Place, request.Here), key);
+            bool Same(string other) => RealThingRules.SameThing(other, name) || RealThingRules.SameThing(RealThingRules.PlaceKey(other, request.Place, request.Here), key)
+                || RealThingRules.ShortFormOf(name, other);
             if (request.Existing.Any(Same) || (request.Current is { } now && Same(now))) continue;
             return name;
         }
