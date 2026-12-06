@@ -83,6 +83,12 @@ while it is in front; use the grown-up exit below to get back.
   Win then F11 did, on 2026-11-26 and 2026-12-02). Turn it off in Settings > Gaming > Xbox mode. The toy logs at start-up,
   and the grown-ups' page says, whether it is off (an empty `GamingHomeApp` under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\GamingConfiguration`).
+- **Xbox Game Bar:** a Win key shortcut can also bring up the Xbox Game Bar (its overlay and recording bar) and the
+  Xbox app past the keyboard hook (Right Win + Menu + AltGr did on 2026-12-06). While the toy runs it turns Game Bar
+  off in this account's settings (`AppCaptureEnabled`, `GameDVR_Enabled`, the controller button), closes Game Bar
+  whenever it finds it running and closes an Xbox app that started after the toy, looking twice a second. The
+  settings are put back when the toy closes, or by its next start if it was killed. The log says each time it closed
+  one, and the grown-ups' page shows a line.
 - **Recording:** grown-ups' page, *Record voices*. Space starts and stops; each clip is trimmed,
   levelled, saved, played back, and the next one comes up. Left arrow redoes the last one.
   Until a clip is recorded the toy stays quiet for letters, and uses a Windows voice for numbers and

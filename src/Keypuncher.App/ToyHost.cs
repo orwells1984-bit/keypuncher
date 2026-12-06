@@ -33,6 +33,7 @@ public sealed class ToyHost : IDisposable
     private readonly SettingsStore _settingsStore;
     private readonly AccessibilityShortcuts _shortcuts;
     private readonly LockShortcut _lock;
+    private readonly GameBarGuard _gameBar;
     private readonly KeepAwake _keepAwake = new();
     private readonly OnnxCutOut[] _cutOuts;
     private readonly OllamaLanguageModel _author, _checker;
@@ -94,6 +95,8 @@ public sealed class ToyHost : IDisposable
         if (_mouseExit.Installed) Log.Info("windows", $"emergency exit ready: {MouseExitGesture.HowTo}, wherever the pointer is");
         if (XboxMode.IsOff() == true) Log.Info("windows", XboxMode.Summary());
         else Log.Warn("windows", XboxMode.Summary());
+        _gameBar = new GameBarGuard();
+        Log.Info("windows", _gameBar.Summary);
 
         var ollama = new Uri(Environment.GetEnvironmentVariable("OLLAMA_HOST") is { Length: > 0 } host
             ? (host.Contains("://") ? host : "http://" + host)
@@ -476,6 +479,9 @@ public sealed class ToyHost : IDisposable
     public ToyEngine Engine { get; }
     public KeyboardHook Keyboard { get; }
 
+    /// <summary>What the toy does about Windows' Xbox Game Bar, for the grown-ups' page.</summary>
+    public string GameBarSummary => _gameBar.Summary;
+
     private readonly MouseExitHook _mouseExit;
     private int _emergency;
 
@@ -627,6 +633,7 @@ public sealed class ToyHost : IDisposable
         // Sticky Keys shortcuts.
         Log.Safely("windows", "releasing keys left held", () => HeldKeys.ReleaseModifiers("as the keyboard is given back"));
         Log.Safely("app", "putting Win+L back", _lock.Dispose);
+        Log.Safely("app", "putting the Xbox Game Bar settings back", _gameBar.Dispose);
         Log.Safely("app", "letting the screen sleep again", _keepAwake.Dispose);
         return _checking is { IsCompleted: false } checking ? Task.WhenAny(checking, Task.Delay(MaxFinishing)) : Task.CompletedTask;
     }

@@ -342,4 +342,30 @@ public class DirectorPicksTests
         Assert.Contains("baleen whale (still alive today, so not extinct)", author.Prompts[1]);
         Assert.Contains("choose one of these: ", author.Prompts[1]);
     }
+
+    /// <summary>Run of 6 Dec: asked for an extinct animal "that once lived in a forest", the author gave a megalodon,
+    /// drawn as a whale, and it went into play.</summary>
+    [Fact]
+    public async Task An_extinct_animal_of_the_sea_is_refused_away_from_the_sea()
+    {
+        var extinct = new DirectorRequest(0, RecipeKind.Creature, null, ["cat", "dog"], Category: RealCategory.ExtinctAnimal,
+            Place: "that once lived in a forest", Landscape: Landscape.Forest);
+        var author = new ScriptedModel(Pick("megalodon", "ExtinctAnimal", "Whale"), Pick("aurochs", "ExtinctAnimal", "Cow"));
+        var checker = new ScriptedModel(Check("a giant shark", "real", "ExtinctAnimal"), Check("wild cattle", "real", "ExtinctAnimal"),
+            JsonSerializer.Serialize(new { verdict = "yes" }));
+        var outcome = await new RealThingDirector(author, new FactChecker(checker), new Random(1)).ProposeAsync(extinct);
+
+        Assert.Equal("aurochs", outcome.Recipe!.Name);
+        Assert.StartsWith("lived in water", outcome.Attempts[0].Refused);
+        Assert.Contains("megalodon (it lived in water", author.Prompts[1]);
+    }
+
+    [Fact]
+    public void An_extinct_animal_of_the_sea_fits_a_beach_only()
+    {
+        Assert.True(Habitat.Fits(Habitat.Of("megalodon", Shape.Shark, null), Landscape.Beach));
+        Assert.False(Habitat.Fits(Habitat.Of("megalodon", null, null), Landscape.Forest));
+        Assert.False(Habitat.Fits(Habitat.Of("ammonite", Shape.Blob, null), Landscape.Lake));
+        Assert.True(Habitat.Fits(Habitat.Of("mammoth", Shape.Elephant, null), Landscape.Forest));
+    }
 }

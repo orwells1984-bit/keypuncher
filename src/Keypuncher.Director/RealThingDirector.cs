@@ -202,6 +202,22 @@ public sealed class RealThingDirector(ILanguageModel author, FactChecker checker
                 continue;
             }
 
+            // An extinct animal is not asked where it lived (the model does not know), but one of the sea does not
+            // belong on dry land or at a lake: on 2026-12-06 a megalodon, drawn as a whale, was taken as an animal
+            // "that once lived in a forest". Its name or the shape it is drawn with settles it, without a call.
+            if (request.GrowInto is null && filedAs == RealCategory.ExtinctAnimal && request.Landscape is { } land
+                && !Habitat.Fits(Habitat.Of(pick.Subject, pick.Shape, null), land))
+            {
+                var where = Scene.Describe(land);
+                attempts.Add(new DirectorAttempt(pick.Subject, pick.Fact, $"lived in water, not {where}", check)
+                {
+                    Lasting = new TurnedDown(pick.Subject, $"lived in water, not {where}", pick.Category, request.Here),
+                });
+                turnedDown.Add($"{pick.Subject} (it lived in water, not {where})");
+                idea = NextIdea(request, ideas, attempts);
+                continue;
+            }
+
             // A vehicle or object must be one people use there: a well-known name passes the checker unasked.
             if (request.Here is { } site && request.GrowInto is null && filedAs is RealCategory.Vehicle or RealCategory.Object
                 && !await checker.UsedHereAsync(pick.Subject, site, cancellationToken))

@@ -297,6 +297,11 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
                 // good photo of one bitter orange on its tree).
                 if (category == RealCategory.Plant && PlantPart.Contains(word) && !(i > 1 && OnAPart.Contains(words[i - 2]))
                     && (own.Contains("tree") || i > 0 && words[i - 1] is "a" or "one" or "single")) return word;
+                // "A model of a megalodon shark's mouth": the picture is of a part of the thing, named after its owner
+                // (2026-12-06, a cast of the jaws passed as the whole shark). Only right after "of": "a deer, the deer's
+                // head turned" is a whole deer.
+                if (word is "s" && i > 0 && i + 1 < words.Count && OwnedParts.Contains(words[i + 1]) && !own.Contains(words[i + 1])
+                    && words.Skip(Math.Max(0, i - 5)).Take(i - Math.Max(0, i - 5)).Any(w => w is "of")) return $"{words[i - 1]}'s {words[i + 1]}";
                 var pair = i + 1 < words.Count ? $"{word} {words[i + 1]}" : null;
                 if (pair is not null && NotWholePairs.Contains(pair)) return pair;
                 if (category != RealCategory.ExtinctAnimal && pair is not null && ArtPairs.Contains(pair)) return pair;
@@ -411,7 +416,9 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
     ];
     private static readonly HashSet<string> ManyPairs = ["a lot", "lots of", "a number", "a few", "a series", "a set", "a variety"];
     private static readonly HashSet<string> NotAlive = ["skeleton", "skeletons", "skulls", "fossil", "fossils", "fossilized", "fossilised", "bone", "bones", "taxidermy", "stuffed", "statue"];
-    private static readonly HashSet<string> NotWhole = ["half", "halved", "halves", "slice", "sliced", "slices", "peeled", "partial", "fragment", "decaying", "rotten", "jaws"];
+    private static readonly HashSet<string> NotWhole = ["half", "halved", "halves", "slice", "sliced", "slices", "peeled", "partial", "fragment", "decaying", "rotten", "jaws", "jaw"];
+    /// <summary>Parts a picture may be "of a shark's ..." instead of the shark.</summary>
+    private static readonly HashSet<string> OwnedParts = ["mouth", "jaw", "head", "tooth", "teeth", "claw", "claws", "tusk", "tusks", "horn", "horns", "footprint", "egg", "eggs", "nest"];
     private static readonly HashSet<string> NotWholePairs = ["cut in", "cut open", "cut up", "cross section"];
     /// <summary>What a close-up may be of that is not the whole thing: "a close-up ... of a single dolphin head",
     /// "a close-up of several moringa flowers". A close-up of the thing itself is the thing.</summary>
