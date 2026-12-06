@@ -40,8 +40,10 @@ public sealed class PictureChecks(PictureFolder folder, IVisionChecker checker, 
     /// fish book had passed as Steller's sea cow), so only their verdicts go stale (<see cref="LivingRules"/>).
     /// 6 (2026-11-30) fails a second animal joined to the first whatever the model counted ("a thylacine ... with a
     /// dingo ... stacked on top of each other", counted one, was a photo of two thylacines), so the verdicts on animals,
-    /// living and extinct, go stale; plants, vehicles and objects keep theirs.</summary>
-    public const int Rules = 6;
+    /// living and extinct, go stale; plants, vehicles and objects keep theirs.
+    /// 7 (2026-12-06) fails a picture "of a megalodon shark's mouth": a part named after its owner (a cast of the jaws
+    /// had passed as the shark); again only animals go stale.</summary>
+    public const int Rules = 7;
 
     /// <summary>The oldest rules under which a verdict on a plant, a vehicle or an object still stands.</summary>
     public const int LivingRules = 4;

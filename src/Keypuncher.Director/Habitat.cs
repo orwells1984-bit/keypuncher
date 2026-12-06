@@ -39,6 +39,8 @@ public static class Habitat
         ["whale"] = Element.Sea, ["dolphin"] = Element.Sea, ["shark"] = Element.Sea, ["octopus"] = Element.Sea,
         ["crab"] = Element.Sea, ["seahorse"] = Element.Sea, ["starfish"] = Element.Sea, ["jellyfish"] = Element.Sea,
         ["squid"] = Element.Sea, ["lobster"] = Element.Sea, ["sea turtle"] = Element.Sea, ["seaweed"] = Element.Sea,
+        ["megalodon"] = Element.Sea, ["ammonite"] = Element.Sea, ["trilobite"] = Element.Sea, ["plesiosaur"] = Element.Sea,
+        ["ichthyosaur"] = Element.Sea, ["mosasaur"] = Element.Sea, ["steller's sea cow"] = Element.Sea,
         ["kelp"] = Element.Sea, ["coral"] = Element.Sea, ["clownfish"] = Element.Sea, ["tuna"] = Element.Sea,
         ["seal"] = Element.Sea | Element.Land, ["walrus"] = Element.Sea | Element.Land, ["sea lion"] = Element.Sea | Element.Land,
         ["penguin"] = Element.Sea | Element.Land, ["puffin"] = Element.Sea | Element.Land | Element.Air,

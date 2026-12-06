@@ -340,6 +340,8 @@ public sealed class OllamaVisionTests
     [InlineData("several other sheep partially visible behind it", "sheep", RealCategory.Animal, "several")]
     [InlineData("a complete, three-dimensional skull of a harbour seal", "harbour seal", RealCategory.Animal, "skull")]
     [InlineData("a megalodon shark's mouth, a complete representation of its jaws", "megalodon", RealCategory.ExtinctAnimal, "jaws")]
+    [InlineData("This is a white, three-dimensional model of a megalodon shark's mouth, featuring numerous large, conical teeth arranged in rows, set against a black background.", "megalodon", RealCategory.ExtinctAnimal, "shark's mouth")]
+    [InlineData("a cut-out image of a mammoth's tusk", "mammoth", RealCategory.ExtinctAnimal, "mammoth's tusk")]
     [InlineData("a lot of small fish swimming together", "fish", RealCategory.Animal, "a lot")]
     [InlineData("a single oak branch, representing the whole branch of an oak tree", "oak tree", RealCategory.Plant, "branch")]
     [InlineData("a single acacia tree branch with yellow flowers", "acacia tree", RealCategory.Plant, "branch")]
@@ -380,6 +382,9 @@ public sealed class OllamaVisionTests
     [InlineData("This is a close-up, cut-out image of a vibrant yellow butterfly caterpillar with reddish-orange markings on its wings and body, isolated against a black background.", "caterpillar", RealCategory.Animal)]
     [InlineData("This is a single, close-up cut-out image of an Icelandic poppy, showcasing its vibrant orange petals and yellow center against a black background.", "icelandic poppy", RealCategory.Plant)]
     [InlineData("a close-up shot of the plant itself", "crowberry", RealCategory.Plant)]
+    [InlineData("This is a cut-out image of a single puffin, the bird's beak bright orange, standing on a rock.", "puffin", RealCategory.Animal)]
+    [InlineData("a single bird's nest fern in a pot", "bird's nest fern", RealCategory.Plant)]
+    [InlineData("This is a cut-out image of a single brown deer standing in grass, with the deer's head turned to the left.", "deer", RealCategory.Animal)]
     [InlineData("This is a close-up, cut-out image of a vibrant pink flamingo with a long curved neck and a black-tipped beak.", "flamingo", RealCategory.Animal)]
     public void A_close_up_of_the_whole_thing_passes(string saw, string name, RealCategory category) =>
         Assert.Null(OllamaVision.GiveAway(saw, name, category));
