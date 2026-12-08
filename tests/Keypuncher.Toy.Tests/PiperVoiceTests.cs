@@ -130,6 +130,19 @@ public sealed class PiperVoiceTests
     }
 
     [Fact]
+    public void Sounds_written_with_two_letters_are_taken_out_of_a_voice_description_once()
+    {
+        var file = Path.Combine(_dir, "voice.onnx.json");
+        File.WriteAllText(file, """{"audio":{"sample_rate":22050},"phoneme_id_map":{"a":[14],"aɪ":[161],"ш":[70],"oʊ":[165],"̃":[141]}}""");
+
+        Assert.True(PiperStore.MakeReadable(file));
+        using var config = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+        Assert.Equal(["a", "ш", "̃"], config.RootElement.GetProperty("phoneme_id_map").EnumerateObject().Select(p => p.Name));
+        Assert.Equal(22050, config.RootElement.GetProperty("audio").GetProperty("sample_rate").GetInt32());
+        Assert.False(PiperStore.MakeReadable(file));
+    }
+
+    [Fact]
     public async Task The_next_voice_speaks_when_the_first_cannot_or_fails()
     {
         var chain = new VoiceChain(new Fixed(null), new Fixed(null, fails: true), new Fixed([1, 2, 3]), new Fixed([9]));

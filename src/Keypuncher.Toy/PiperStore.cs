@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Keypuncher.Core;
 
 namespace Keypuncher.Toy;
@@ -65,6 +66,7 @@ public sealed class PiperStore
     private const long SmallestModel = 5_000_000;
 
     private readonly HttpClient _http;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _checked = new();
 
     public PiperStore(string dataFolder, HttpClient? http = null)
     {
@@ -166,6 +168,31 @@ public sealed class PiperStore
         }
     }
 
+    /// <summary>The voices retrained in late 2026 list a few sounds written with two letters (the English diphthongs
+    /// "aɪ", "oʊ" and the like) in their description, and the stand-alone Piper program refuses a description with
+    /// any such entry, though it never asks for one: it looks sounds up one letter at a time. Those entries are
+    /// taken out of the file, once; everything else is left as it came.</summary>
+    public static bool MakeReadable(string configFile)
+    {
+        try
+        {
+            if (JsonNode.Parse(File.ReadAllText(configFile)) is not JsonObject config || config["phoneme_id_map"] is not JsonObject map) return false;
+            var twoLetter = map.Select(kv => kv.Key).Where(k => k.EnumerateRunes().Count() != 1).ToList();
+            if (twoLetter.Count == 0) return false;
+            foreach (var key in twoLetter) map.Remove(key);
+            var temp = configFile + ".part";
+            File.WriteAllText(temp, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            File.Move(temp, configFile, overwrite: true);
+            Log.Info("speech", $"{Path.GetFileName(configFile)}: took out {twoLetter.Count} sounds written with more than one letter ({string.Join(" ", twoLetter)}), which this Piper program cannot read");
+            return true;
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("speech", $"could not check {configFile}; the voice is tried as it is", e);
+            return false;
+        }
+    }
+
     /// <summary>Has Piper say each text with one voice into its file, in one run of the program so the voice is
     /// loaded once. The texts go in as JSON with every letter outside ASCII escaped, so no code page can spoil an
     /// Icelandic or Bulgarian word on the way in; the files should have plain names for the same reason.</summary>
@@ -173,6 +200,7 @@ public sealed class PiperStore
     public async Task SayAsync(PiperVoiceModel voice, IReadOnlyList<(string Text, string File)> lines, double slower, CancellationToken ct)
     {
         if (lines.Count == 0) return;
+        if (_checked.TryAdd(voice.Name, 0)) MakeReadable(Path.Combine(Folder, voice.ConfigFile));
         var start = new ProcessStartInfo(Program)
         {
             RedirectStandardInput = true,
@@ -192,9 +220,16 @@ public sealed class PiperStore
             // Read as they come, so a full pipe never stops the program.
             var output = piper.StandardOutput.ReadToEndAsync(ct);
             var errors = piper.StandardError.ReadToEndAsync(ct);
-            foreach (var (text, file) in lines)
-                await piper.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { text, output_file = file }).AsMemory(), ct);
-            piper.StandardInput.Close();
+            try
+            {
+                foreach (var (text, file) in lines)
+                    await piper.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { text, output_file = file }).AsMemory(), ct);
+                piper.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // Piper ended before it had read everything; why is in what it wrote, reported below.
+            }
 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(60 + (5 * lines.Count)));

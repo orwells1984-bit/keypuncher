@@ -96,6 +96,7 @@ void Status()
 async Task<int> FillAsync()
 {
     var made = 0;
+    var failed = false;
     foreach (var tag in KeyMeanings.Languages)
     {
         if (VoiceFor(tag) is not { } v || !store.Ready(v))
@@ -105,12 +106,20 @@ async Task<int> FillAsync()
         }
         var unrecorded = Unrecorded(tag);
         var said = new Progress<string>(text => Console.WriteLine($"  {tag}  {text}"));
-        var now = await voice.FillAsync(tag, unrecorded.Select(u => u.Text), said);
+        int now;
+        try { now = await voice.FillAsync(tag, unrecorded.Select(u => u.Text), said); }
+        catch (Exception e) when (e is InvalidOperationException or IOException)
+        {
+            // One language's voice failing does not stop the others.
+            Console.WriteLine($"{tag}: {v.Name} could not speak: {e.Message}");
+            failed = true;
+            continue;
+        }
         made += now;
         Console.WriteLine($"{tag}: {now} made with {v.Name}; {unrecorded.Count(u => voice.Has(tag, u.Text))} of {unrecorded.Count} unrecorded words and numbers now have a sound");
     }
     Console.WriteLine($"{made} sounds made, in {voice.Folder}");
-    return 0;
+    return failed ? 1 : 0;
 }
 
 async Task<int> SayAsync(string[] rest)

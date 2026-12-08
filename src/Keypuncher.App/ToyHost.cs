@@ -512,7 +512,14 @@ public sealed class ToyHost : IDisposable
                 continue;
             }
             var timer = System.Diagnostics.Stopwatch.StartNew();
-            var now = await Voice.FillAsync(tag, unrecorded.Select(s => s.Text), ct: _stopChecks.Token).ConfigureAwait(false);
+            int now;
+            try { now = await Voice.FillAsync(tag, unrecorded.Select(s => s.Text), ct: _stopChecks.Token).ConfigureAwait(false); }
+            catch (Exception e) when (e is InvalidOperationException or IOException)
+            {
+                // One language's voice failing does not stop the others.
+                Log.Warn("speech", $"{tag}: {voice.Name} could not make its sounds; a Windows voice says them, or nothing does", e);
+                continue;
+            }
             made += now;
             Log.Info("speech", $"{tag}: {voice.Name} says the {unrecorded.Count} words and numbers with no recording; {now} made now in {timer.ElapsedMilliseconds} ms, kept in {Voice.Folder}");
             foreach (var (id, text) in unrecorded) Speech.TryGet(id, text);
