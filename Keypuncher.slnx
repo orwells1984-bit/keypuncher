@@ -25,5 +25,6 @@
     <Project Path="tools/Keypuncher.Preview/Keypuncher.Preview.csproj" />
     <Project Path="tools/Keypuncher.Pictures/Keypuncher.Pictures.Tool.csproj" />
     <Project Path="tools/Keypuncher.Sandbox/Keypuncher.Sandbox.csproj" />
+    <Project Path="tools/Keypuncher.Voices/Keypuncher.Voices.Tool.csproj" />
   </Folder>
 </Solution>

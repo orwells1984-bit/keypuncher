@@ -40,6 +40,8 @@ namespace Keypuncher.Storage;
 /// the toy closes (see <see cref="OllamaUsersPause"/>); set by hand in settings.json, on unless set to false.</param>
 /// <param name="NeverPause">Program names, without ".exe", that are never paused that way, beside those
 /// <see cref="OllamaUsersPause.NeverPaused"/> lists; set by hand in settings.json.</param>
+/// <param name="Voices">The Piper voice that says the words and numbers nobody recorded, by language tag, such as
+/// "is": "is_IS-ugla-medium"; set by hand in settings.json, and a language left out has the toy's own choice.</param>
 public sealed record ToySettings(
     Dictionary<string, double> LanguageWeights,
     bool UpperCase = false,
@@ -61,7 +63,8 @@ public sealed record ToySettings(
     string? Microphone = null,
     OtherJob? PauseWhileRunning = null,
     bool PauseOtherOllamaUsers = true,
-    string[]? NeverPause = null)
+    string[]? NeverPause = null,
+    Dictionary<string, string>? Voices = null)
 {
     public static ToySettings Default => new(new Dictionary<string, double> { ["is"] = 0.7, ["en"] = 0.15, ["bg"] = 0.15 });
 

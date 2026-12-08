@@ -49,6 +49,18 @@ public static class ClipCatalog
             yield return new ClipEntry(ThingClip(languageTag, slug), word, "Say the word");
     }
 
+    /// <summary>What a voice can say when there is no recording: every number and word of a language with the
+    /// text to say for it. Letters are left out, as a voice says a letter's name and not its sound.</summary>
+    public static IEnumerable<(ClipId Id, string Text)> Spoken(string languageTag, IReadOnlyDictionary<string, string>? thingWords)
+    {
+        foreach (var entry in For(languageTag, thingWords))
+        {
+            if (entry.Id.Kind == ClipKind.Word) yield return (entry.Id, entry.Prompt);
+            else if (entry.Id.Kind == ClipKind.Number && int.TryParse(entry.Id.Key, out var n) && NumberWords.For(languageTag, n) is { } word)
+                yield return (entry.Id, word);
+        }
+    }
+
     /// <summary>The clip of the word for a thing, by the thing's slug.</summary>
     public static ClipId ThingClip(string languageTag, string slug) => new(languageTag, ClipKind.Word, slug);
 
