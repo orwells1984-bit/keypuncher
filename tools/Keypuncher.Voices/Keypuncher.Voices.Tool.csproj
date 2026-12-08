@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Keypuncher.Core\Keypuncher.Core.csproj" />
+    <ProjectReference Include="..\..\src\Keypuncher.Language\Keypuncher.Language.csproj" />
+    <ProjectReference Include="..\..\src\Keypuncher.Pictures\Keypuncher.Pictures.csproj" />
+    <ProjectReference Include="..\..\src\Keypuncher.Storage\Keypuncher.Storage.csproj" />
+    <ProjectReference Include="..\..\src\Keypuncher.Toy\Keypuncher.Toy.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Keypuncher.Voices.Tool</AssemblyName>
+    <RootNamespace>Keypuncher.VoicesTool</RootNamespace>
+  </PropertyGroup>
+
+</Project>

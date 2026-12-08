@@ -60,7 +60,11 @@ public sealed class ToyHost : IDisposable
 
         _settingsStore = new SettingsStore(Path.Combine(DataFolder, "settings.json"));
         Clips = new ClipStore(Path.Combine(DataFolder, "recordings"));
-        Speech = new SpeechLibrary(Clips, new WindowsVoices());
+        // What nobody recorded is said by a Piper voice, whose sounds are kept beside the recordings, never among
+        // them; a language Piper has no voice for here falls to a Windows voice, if there is one.
+        Piper = new PiperStore(DataFolder);
+        Voice = new PiperVoice(Piper, Path.Combine(DataFolder, SpokenName), VoiceFor);
+        Speech = new SpeechLibrary(Clips, new VoiceChain(Voice, new WindowsVoices()));
         WorldStore = new WorldStore(Path.Combine(DataFolder, "world.db"));
         var loading = System.Diagnostics.Stopwatch.StartNew();
         WorldStore.Load(World);
@@ -189,6 +193,7 @@ public sealed class ToyHost : IDisposable
             : $"image model {SdCliSetup.ModelName} found at {Path.GetDirectoryName(_imageModel.Exe)}; things with no usable photo are drawn while the toy sleeps");
 
         Speech.PreloadAsync(KeyMeanings.Languages.SelectMany(tag => ClipCatalog.For(tag, Words.In(tag))).Select(e => e.Id)).LogFailures("speech", "loading the recordings");
+        Task.Run(() => FillVoicesAsync()).LogFailures("speech", "making the sounds of words nobody recorded");
         Log.Info("app", $"ready in {starting.ElapsedMilliseconds} ms; {PictureFolder.Wanted.All().Count} pictures wanted, "
             + $"cut-out models {(_cutOuts.Any(c => c.IsAvailable) ? "present" : "missing")}");
     }
@@ -475,6 +480,45 @@ public sealed class ToyHost : IDisposable
     public string? AudioError { get; }
     public ClipStore Clips { get; }
     public SpeechLibrary Speech { get; }
+    /// <summary>The folder under the data folder with the sounds Piper made; the recordings are in another.</summary>
+    public const string SpokenName = "spoken";
+    /// <summary>The Piper program and voices on this computer, and where to get them.</summary>
+    public PiperStore Piper { get; }
+    /// <summary>The Piper voice and the sounds it has made so far.</summary>
+    public PiperVoice Voice { get; }
+
+    /// <summary>The Piper voice for a language as the settings are now.</summary>
+    public PiperVoiceModel? VoiceFor(string languageTag) => PiperVoiceModel.For(languageTag, Engine.Settings.Voices);
+
+    /// <summary>The Piper voice of every language the toy speaks.</summary>
+    public IReadOnlyList<PiperVoiceModel> Voices => [.. KeyMeanings.Languages.Select(VoiceFor).OfType<PiperVoiceModel>().Distinct()];
+
+    /// <summary>The numbers and words of a language that have no recording, with what a voice says for each.</summary>
+    public IReadOnlyList<(ClipId Id, string Text)> Unrecorded(string languageTag) =>
+        [.. ClipCatalog.Spoken(languageTag, Words.In(languageTag)).Where(s => !Clips.Exists(s.Id))];
+
+    /// <summary>Has Piper make a sound for every number and word nobody recorded, in each language whose voice is
+    /// on this computer, and has them ready in memory so the first press already speaks. Only what is missing is
+    /// made, and it is kept, so this takes a minute once and next to nothing after. Returns how many were made.</summary>
+    public async Task<int> FillVoicesAsync()
+    {
+        var made = 0;
+        foreach (var tag in KeyMeanings.Languages)
+        {
+            var unrecorded = Unrecorded(tag);
+            if (VoiceFor(tag) is not { } voice || !Piper.Ready(voice))
+            {
+                Log.Info("speech", $"{tag}: no Piper voice on this computer, so {unrecorded.Count} words and numbers with no recording are left to a Windows voice, or silent; the grown-ups' page downloads the voices");
+                continue;
+            }
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var now = await Voice.FillAsync(tag, unrecorded.Select(s => s.Text), ct: _stopChecks.Token).ConfigureAwait(false);
+            made += now;
+            Log.Info("speech", $"{tag}: {voice.Name} says the {unrecorded.Count} words and numbers with no recording; {now} made now in {timer.ElapsedMilliseconds} ms, kept in {Voice.Folder}");
+            foreach (var (id, text) in unrecorded) Speech.TryGet(id, text);
+        }
+        return made;
+    }
     public WorldStore WorldStore { get; }
     public ToyEngine Engine { get; }
     public KeyboardHook Keyboard { get; }

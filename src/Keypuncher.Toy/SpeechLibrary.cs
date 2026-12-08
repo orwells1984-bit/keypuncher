@@ -8,7 +8,8 @@ namespace Keypuncher.Toy;
 
 /// <summary>
 /// Finds something to say for a clip, in the plan's order: Vanya's recording, then a synthetic voice
-/// for the clip's fallback text (numbers and words only; voices cannot say letter sounds). Lookups
+/// for the clip's fallback text (numbers and words only; voices cannot say letter sounds): Piper, whose sounds are
+/// kept as files of their own, then a Windows voice. Lookups
 /// never block the reflex loop: a clip that is not in memory yet starts loading and is played next time.
 /// </summary>
 public sealed class SpeechLibrary(ClipStore clips, ISpeech? fallbackVoice)
@@ -34,6 +35,14 @@ public sealed class SpeechLibrary(ClipStore clips, ISpeech? fallbackVoice)
     /// <summary>Loads every recorded clip in the background so that the first press of each key already speaks.</summary>
     public Task PreloadAsync(IEnumerable<ClipId> ids) =>
         Task.Run(() => { foreach (var id in ids) if (clips.Exists(id)) LoadNow(id); });
+
+    /// <summary>Forgets every text a voice could not say, so it is tried again: for when a voice has just been
+    /// downloaded, or another one chosen.</summary>
+    public void RetryVoices()
+    {
+        foreach (var (key, samples) in _cache)
+            if (samples is null && key.StartsWith("voice/", StringComparison.Ordinal)) _cache.TryRemove(key, out _);
+    }
 
     /// <summary>Forgets a clip after it was re-recorded or deleted.</summary>
     public void Invalidate(ClipId id) => _cache.TryRemove(id.ToString(), out _);

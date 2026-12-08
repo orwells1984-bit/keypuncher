@@ -6,6 +6,7 @@ using Keypuncher.Pictures;
 using Keypuncher.Platform.Windows;
 using Keypuncher.Rendering;
 using Keypuncher.Storage;
+using Keypuncher.Toy;
 
 namespace Keypuncher.App.Pages;
 
@@ -155,7 +156,12 @@ public sealed class ParentPage : ContentPage
             .Select(tag => (Tag: tag, Clips: ClipCatalog.For(tag, host.Words.In(tag)).ToList()))
             .Select(l => $"{l.Tag}: {l.Clips.Count(e => host.Clips.Exists(e.Id))} of {l.Clips.Count(e => !e.Optional)} recorded");
         layout.Add(new Label { Text = string.Join("    ", recorded) });
-        layout.Add(new Label { Text = "Windows voices installed: " + string.Join(", ", SafeVoices()) + ". Used only for numbers and words that are not recorded yet." });
+        layout.Add(new Label { Text = "A number or a word that nobody recorded is said by a Piper voice: a small speech program that runs on this computer and needs no graphics card. Each sound is made once and kept under " + Path.Combine(host.DataFolder, ToyHost.SpokenName) + ", apart from the recordings, so a recording always wins and is never replaced. Letter sounds are not made this way: a voice says a letter's name, not its sound, so letters stay silent until they are recorded. The voice of a language can be changed under \"Voices\" in settings.json." });
+        layout.Add(_voiceStatus);
+        _voiceDownload = Button("Download the Piper voices (about 220 MB)", DownloadVoices);
+        layout.Add(_voiceDownload);
+        RefreshVoices();
+        layout.Add(new Label { Text = "Windows voices installed: " + string.Join(", ", SafeVoices()) + ". Used only where there is no recording and no Piper voice." });
         layout.Add(Button("Record voices", () => ToyApp.Show(new RecordingPage(_host))));
 
         layout.Add(Heading("This computer"));
@@ -317,6 +323,59 @@ public sealed class ParentPage : ContentPage
             + (jobs.Last is { } last ? $"; last: {last}." : ".");
 
         _pictureList.Reload();
+    }
+
+    private readonly Label _voiceStatus = new() { FontSize = 13 };
+    private readonly Button _voiceDownload;
+
+    /// <summary>Says, for each language, which Piper voice it has and how many of the unrecorded words and numbers
+    /// already have a sound made; the download button shows while the program or a voice is missing.</summary>
+    private void RefreshVoices(string? first = null)
+    {
+        var host = _host;
+        var lines = KeyMeanings.Languages.Select(tag =>
+        {
+            if (host.VoiceFor(tag) is not { } voice) return $"{tag}: no Piper voice";
+            var unrecorded = host.Unrecorded(tag);
+            return host.Piper.Ready(voice)
+                ? $"{tag}: {voice.Name}, {unrecorded.Count(u => host.Voice.Has(tag, u.Text))} of {unrecorded.Count} unrecorded words and numbers made"
+                : $"{tag}: {voice.Name} is not downloaded, so {unrecorded.Count} unrecorded words and numbers are silent or left to Windows";
+        });
+        _voiceStatus.Text = (first is null ? "" : first + "\n") + "Piper voices: " + string.Join("    ", lines);
+        _voiceDownload.IsVisible = !host.Piper.HasProgram || host.Voices.Any(v => !host.Piper.Has(v));
+    }
+
+    /// <summary>Downloads the Piper program and the voices that are missing with a running line of progress, then
+    /// has the missing sounds made.</summary>
+    private async void DownloadVoices()
+    {
+        _voiceDownload.IsEnabled = false;
+        var progress = new Progress<PiperProgress>(p =>
+            _voiceStatus.Text = $"Downloading {p.File}: {p.Done / 1_000_000}{(p.Total is { } total ? $" of {total / 1_000_000}" : "")} MB");
+        string? trouble = null;
+        try
+        {
+            await _host.Piper.DownloadMissingAsync(_host.Voices, progress);
+        }
+        catch (Exception e)
+        {
+            Log.Error("speech", "downloading the Piper voices did not finish", e);
+            trouble = $"The download did not finish: {e.GetBaseException().Message}";
+        }
+        try
+        {
+            // What did arrive is put to use even when another voice did not.
+            _voiceStatus.Text = "Making the sounds of the words nobody recorded…";
+            _host.Speech.RetryVoices();
+            await _host.FillVoicesAsync();
+        }
+        catch (Exception e)
+        {
+            Log.Error("speech", "making the sounds of words nobody recorded did not finish", e);
+            trouble ??= $"The sounds could not be made: {e.GetBaseException().Message}";
+        }
+        _voiceDownload.IsEnabled = true;
+        RefreshVoices(trouble);
     }
 
     /// <summary>Downloads the two cut-out models with a running line of progress, then fetches what was waiting.</summary>

@@ -34,6 +34,7 @@ planning document. In short:
 | `src/Keypuncher.Inference.Ollama` | `ILanguageModel` over a local Ollama server with structured output |
 | `tools/Keypuncher.Preview` | Plays a scripted session with no window and writes PNG frames and a WAV |
 | `tools/Keypuncher.Sandbox` | Run the director against Ollama: a round of picks, or a score for the fact checker |
+| `tools/Keypuncher.Voices` | The Piper voices: download them, make the sounds of unrecorded words, try a voice |
 | `tests/` | xUnit tests; everything except the app and the Windows pieces also runs on Linux |
 
 ## Phase 1: the toy, no model yet
@@ -91,8 +92,19 @@ while it is in front; use the grown-up exit below to get back.
   one, and the grown-ups' page shows a line.
 - **Recording:** grown-ups' page, *Record voices*. Space starts and stops; each clip is trimmed,
   levelled, saved, played back, and the next one comes up. Left arrow redoes the last one.
-  Until a clip is recorded the toy stays quiet for letters, and uses a Windows voice for numbers and
-  words if one is installed for that language.
+  Until a clip is recorded the toy stays quiet for letters. A number or a word with no recording is said by a
+  Piper voice (below), or failing that by a Windows voice if one is installed for that language.
+- **Piper voices:** [Piper](https://github.com/rhasspy/piper) is a small speech program that runs on the processor,
+  with Icelandic, English and Bulgarian voices. *Download the Piper voices* on the grown-ups' page (or
+  `dotnet run --project tools/Keypuncher.Voices -- setup`) fetches the program and one voice per language, about
+  220 MB, into `voices\`. From then on every number and word that has no recording gets a sound, made once at
+  start-up or the first time it is needed and kept as `spoken\<lang>\<voice>\<word>.wav`. Those files are apart
+  from `recordings\`, a recording always wins, and nothing here writes among the recordings. Letter sounds are
+  not made: a voice says a letter's name, not its sound. The default voices are `is_IS-salka-medium`,
+  `en_US-lessac-medium` and `bg_BG-dimitar-medium`; to change one, hear it first with
+  `dotnet run --project tools/Keypuncher.Voices -- say is "sól" --voice is_IS-ugla-medium`, then set
+  `"Voices": { "is": "is_IS-ugla-medium" }` in `settings.json`. The Icelandic voices come from the Talrómur
+  recordings (CC BY 4.0).
 - **Sticky Keys:** from start-up until the toy closes, Windows' Sticky, Filter and Toggle Keys shortcuts (Shift five
   times, right Shift held 8 seconds, Num Lock held 5 seconds) are off, so mashing cannot switch them on. Sticky Keys or
   Filter Keys already on at start-up is turned off and stays off afterwards, since a child's mashing is the likeliest
@@ -378,4 +390,4 @@ Phase 0 gates, from the plan:
       accent dead key, and Win / Alt+Tab / Alt+F4 are swallowed (the toy's own hook in
       `Keypuncher.Platform.Windows`; keypuncher.log lists the key map at start-up).
 - [ ] SD-Turbo timing on the GTX 1060 (not yet scripted; see the plan).
-- [ ] Piper's Icelandic voice (Salka) runs offline; check whether Windows offers a Bulgarian voice.
+- [x] Piper's Icelandic voice (Salka) runs offline, as do an English and a Bulgarian one (`tools/Keypuncher.Voices`).
