@@ -99,6 +99,9 @@ async Task<int> GenerateAsync()
     {
         if (options.Until is { } until && DateTime.Now >= until) { Console.WriteLine("stopping: the time is up"); break; }
         Console.WriteLine($"{w.Name} ({w.Category}):");
+        // The check after each picture leaves gemma3 on the card for ten minutes, and the next sd-cli run then failed
+        // for want of memory (2026-12-07: one picture made, then three out-of-memory failures and a stop). Let go first.
+        if (await CardBusyAsync() is { } stillBusy) { Console.WriteLine(stillBusy); return 2; }
         var outcome = await maker.MakeAsync(w.Name, w.Category, options.Seed);
         counts[outcome] = counts.GetValueOrDefault(outcome) + 1;
         if (outcome == MakeOutcome.ModelMissing) break;
