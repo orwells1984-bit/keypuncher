@@ -61,6 +61,43 @@ public sealed class PictureChecksTests : IDisposable
         Assert.Contains(_log, l => l.Contains("looks WRONG") && l.Contains("taken out of play"));
     }
 
+    /// <summary>2026-12-09: the ammonite was on its twelfth photo, each one a fossil.</summary>
+    [Fact]
+    public async Task An_extinct_animal_whose_second_photo_is_also_remains_is_left_to_be_drawn()
+    {
+        await Fetcher().FetchAsync("ammonite", RealCategory.ExtinctAnimal);
+        _checker.Passed = false;
+        _checker.Saw = "a pale pink ammonite fossil [says \"fossil\"]";
+        await Checks().CheckAsync("ammonite");
+        Assert.Equal(PictureChecks.FailedCheck, _folder.Wanted.Get("ammonite")!.Reason);
+
+        _finder.Answer = PhotoSearch.Found(FakePhotoFinder.Photo("File:Pierre shale ammolite.jpg", Trout), []);
+        await Fetcher().FetchAsync("ammonite", RealCategory.ExtinctAnimal);
+        Assert.Equal(2, _folder.ReadSidecar("ammonite")!.Id);
+        await Checks().CheckAsync("ammonite");
+
+        var wanted = _folder.Wanted.Get("ammonite")!;
+        Assert.Equal(PictureChecks.OnlyRemains, wanted.Reason);
+        Assert.True(PictureMaker.IsGap(wanted));
+        Assert.Contains(_log, l => l.Contains("no more photos are looked for"));
+        using var jobs = new PictureJobs(_folder, Fetcher(), () => true, clock: () => _now);
+        Assert.False(jobs.Enqueue("ammonite", RealCategory.ExtinctAnimal));
+    }
+
+    [Fact]
+    public async Task A_living_animal_whose_photos_show_bones_still_gets_another_photo()
+    {
+        await Fetcher().FetchAsync("fish", RealCategory.Animal);
+        _checker.Passed = false;
+        _checker.Saw = "the skeleton of a fish [says \"skeleton\"]";
+        await Checks().CheckAsync("fish");
+        _finder.Answer = PhotoSearch.Found(FakePhotoFinder.Photo("File:Brown trout.jpg", Trout), []);
+        await Fetcher().FetchAsync("fish", RealCategory.Animal);
+        await Checks().CheckAsync("fish");
+
+        Assert.Equal(PictureChecks.FailedCheck, _folder.Wanted.Get("fish")!.Reason);
+    }
+
     /// <summary>On 2026-11-22 the coconut and the coconut palm both showed "Coconut 4.jpg".</summary>
     [Fact]
     public async Task A_picture_whose_photo_another_thing_shows_fails_for_the_thing_the_file_fits_less()
@@ -379,6 +416,32 @@ public sealed class PictureChecksTests : IDisposable
         Assert.Equal((PictureChecks.FileNameRule, false), (sidecar.Check!.Model, sidecar.Check.Passed));
         Assert.Equal(["File:Adriaen Coenen's Visboeck - KB 78 E 54 - folio 395v.jpg"], _folder.Wanted.Get("trout")!.Exclude);
         Assert.Empty(Checks().SweepFileNames());
+    }
+
+    /// <summary>2026-12-08: the megalodon's picture was a museum's name plate, described as one, and passed.</summary>
+    [Fact]
+    public async Task A_passed_picture_whose_own_description_fails_today_is_taken_out_when_the_toy_starts()
+    {
+        await Fetcher().FetchAsync("megalodon", RealCategory.ExtinctAnimal);
+        await Fetcher().FetchAsync("fish", RealCategory.Animal);
+        _checker.Saw = "The image shows a metal sign with the scientific name Carcharocles megalodon printed on it.";
+        await Checks().CheckAsync("megalodon");
+        _checker.Saw = "one blue fish";
+        await Checks().CheckAsync("fish");
+        Assert.True(_folder.HasPicture("megalodon"));
+        var asked = _checker.Asked.Count;
+
+        var taken = Checks().SweepDescriptions();
+
+        Assert.Equal(["megalodon"], taken);
+        Assert.Equal(asked, _checker.Asked.Count);
+        Assert.True(_folder.IsHidden("megalodon"));
+        Assert.True(_folder.HasPicture("fish"));
+        var check = _folder.ReadSidecar("megalodon")!.Check!;
+        Assert.False(check.Passed);
+        Assert.EndsWith("[says \"sign\"]", check.Saw);
+        Assert.Equal(PictureChecks.FailedCheck, _folder.Wanted.Get("megalodon")!.Reason);
+        Assert.Empty(Checks().SweepDescriptions());
     }
 
     [Fact]

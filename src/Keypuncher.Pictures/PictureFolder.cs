@@ -377,8 +377,9 @@ public sealed class WantedList
         }
     }
 
-    /// <summary>Records one more failed try and why.</summary>
-    public void Bump(string slug, string reason, DateTime now, bool countTry = true, string? exclude = null)
+    /// <summary>Records one more failed try and why; <paramref name="drawn"/> when it was a drawing the cut-out
+    /// would not take.</summary>
+    public void Bump(string slug, string reason, DateTime now, bool countTry = true, string? exclude = null, bool drawn = false)
     {
         lock (_lock)
         {
@@ -386,7 +387,7 @@ public sealed class WantedList
             if (!entries.TryGetValue(slug, out var e)) return;
             entries[slug] = e with
             {
-                Tries = e.Tries + (countTry ? 1 : 0), LastTry = now, Reason = reason,
+                Tries = e.Tries + (countTry ? 1 : 0), LastTry = now, Reason = reason, DrawTries = e.DrawTries + (drawn ? 1 : 0),
                 Exclude = exclude is null || e.Exclude.Contains(exclude) ? e.Exclude : [.. e.Exclude, exclude],
             };
             Save();

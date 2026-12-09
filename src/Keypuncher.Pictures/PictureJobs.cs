@@ -102,6 +102,11 @@ public sealed class PictureJobs : IDisposable
             Log.Warn("pictures", $"could not note {name} as wanted", e);
             return false;
         }
+        if (!again && wanted is { Reason: PictureChecks.OnlyRemains })
+        {
+            Log.Debug("pictures", $"{name} not queued: its photos show only its remains, so it waits to be drawn");
+            return false;
+        }
         if (!again && wanted is not null && Resting(wanted, _clock()))
         {
             Log.Debug("pictures", $"{name} not queued: tried {wanted.Tries} times ({wanted.Reason}), last on {wanted.LastTry:d MMM}; resting until {wanted.LastTry + RestFor:d MMM}");

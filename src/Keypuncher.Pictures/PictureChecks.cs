@@ -20,6 +20,10 @@ public sealed class PictureChecks(PictureFolder folder, IVisionChecker checker, 
 {
     /// <summary>The wanted reason for a thing whose picture the checker turned down.</summary>
     public const string FailedCheck = "failed check";
+    /// <summary>The wanted reason for an extinct animal whose photos were turned down as fossils, skeletons or bones
+    /// more than once: no more photos are fetched for it, and the image model draws it. On 2026-12-09 the ammonite
+    /// was on its twelfth photo, each a fossil, two of them fetched and turned down in that one sleep.</summary>
+    public const string OnlyRemains = "only remains found";
     /// <summary>The "model" recorded on a check the cut-out floor made without asking the checker.</summary>
     public const string CutOutRule = "cut-out rule";
     /// <summary>The "model" recorded on a check failed because another thing in play has the same photo.</summary>
@@ -42,7 +46,10 @@ public sealed class PictureChecks(PictureFolder folder, IVisionChecker checker, 
     /// dingo ... stacked on top of each other", counted one, was a photo of two thylacines), so the verdicts on animals,
     /// living and extinct, go stale; plants, vehicles and objects keep theirs.
     /// 7 (2026-12-06) fails a picture "of a megalodon shark's mouth": a part named after its owner (a cast of the jaws
-    /// had passed as the shark); again only animals go stale.</summary>
+    /// had passed as the shark); again only animals go stale.
+    /// Not raised on 2026-12-09, when a sign, plaque or name plate began to fail (a museum's label had passed as the
+    /// megalodon) and a thing named as a part whose description never names the part: those read the words the model
+    /// already wrote, so <see cref="SweepDescriptions"/> applies them at the next start without asking it again.</summary>
     public const int Rules = 7;
 
     /// <summary>The oldest rules under which a verdict on a plant, a vehicle or an object still stands.</summary>
@@ -76,6 +83,30 @@ public sealed class PictureChecks(PictureFolder folder, IVisionChecker checker, 
         {
             if (NameFault(sidecar) is not { } why) continue;
             var check = new VisionCheck(FileNameRule, false, 0, $"{sidecar.Photo!.FileTitle}: {why} [file name]", now) { Rules = Rules };
+            folder.WriteSidecar(sidecar with { Check = check, AwaitsCheck = false });
+            if (TakeOut(sidecar, check, now)) taken.Add(sidecar.Name);
+        }
+        return taken;
+    }
+
+    /// <summary>
+    /// Takes out of play every picture the vision model passed whose kept description would fail as the words are
+    /// read today, without asking the model again: it described the megalodon's picture as "a metal sign with the name
+    /// ... printed on it" on 2026-12-08 and passed it, and no rule of that day minded a sign. Only what the words alone
+    /// decide is read (the model's yes and its count are taken as they were). A picture a grown-up chose stays, as
+    /// ever. Run when the toy starts, beside <see cref="SweepFileNames"/>. Returns the names taken out.
+    /// </summary>
+    public IReadOnlyList<string> SweepDescriptions()
+    {
+        var now = (clock ?? (() => DateTime.Now))();
+        var taken = new List<string>();
+        foreach (var sidecar in folder.All().Where(p => p.Check is { Passed: true } && folder.HasPicture(p.Slug)))
+        {
+            var old = sidecar.Check!;
+            if (old.Model is FileNameRule or CutOutRule or SharedPhotoRule) continue;
+            var (real, realCategory) = ToyNames.LookUp(sidecar.Name, folder.Cards.Get(sidecar.Slug)?.Category ?? sidecar.Category);
+            if (OllamaVision.Fault(old.Saw, 1, true, true, real, realCategory) is not { } why) continue;
+            var check = old with { Passed = false, Confidence = 0, Saw = $"{old.Saw} [{why}]", At = now, Rules = Rules };
             folder.WriteSidecar(sidecar with { Check = check, AwaitsCheck = false });
             if (TakeOut(sidecar, check, now)) taken.Add(sidecar.Name);
         }
@@ -163,8 +194,14 @@ public sealed class PictureChecks(PictureFolder folder, IVisionChecker checker, 
         }
         folder.Hide(current.Slug);
         folder.Wanted.Add(current.Name, current.Category, now);
-        folder.Wanted.Bump(current.Slug, FailedCheck, now, exclude: current.Photo?.FileTitle);
-        Note($"{current.Name}: {check.Model} says it looks WRONG: {check.Saw}; taken out of play, another picture is wanted");
+        // An extinct animal whose pictures keep coming back as fossils has no photo of it alive to find: after the
+        // second, or when even a drawing looked like one, it is left to the image model (see OnlyRemains).
+        var category = folder.Cards.Get(current.Slug)?.Category ?? current.Category;
+        var remains = category == RealCategory.ExtinctAnimal && OllamaVision.SaysRemains(check.Saw)
+            && (current.Id >= 2 || current.Source == PictureSource.Generated);
+        folder.Wanted.Bump(current.Slug, remains ? OnlyRemains : FailedCheck, now, exclude: current.Photo?.FileTitle);
+        Note($"{current.Name}: {check.Model} says it looks WRONG: {check.Saw}; taken out of play, "
+            + (remains ? "and no more photos are looked for: they show its remains, so it is drawn instead" : "another picture is wanted"));
         return true;
     }
 

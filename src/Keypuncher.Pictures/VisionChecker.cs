@@ -168,7 +168,36 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
         if (GiveAway(saw, name, category) is { } word) return $"says \"{word}\"";
         if (CountedHeap(saw, name, category) is { } heap) return $"says \"{heap}\"";
         if (!Named(saw, name)) return "does not name it";
+        if (MissingPart(saw, name) is { } part) return $"does not show the {part}";
         return null;
+    }
+
+    /// <summary>The part a thing is named as (the "seed" of "alpine buttercup seed", the "egg" of "robin egg"), or null
+    /// when its name does not end in one. Such a thing is drawn and checked as that part, not as its owner.</summary>
+    public static string? NamedPart(string name)
+    {
+        var words = Words().Matches(name.ToLowerInvariant()).Select(m => m.Value).ToList();
+        return words.Count >= 2 && NameParts.Contains(Singular(words[^1])) ? Singular(words[^1]) : null;
+    }
+
+    /// <summary>The part the thing is named as when the description never speaks of it, or null. On 2026-12-09 the
+    /// image model drew "alpine buttercup seed" as "a single alpine buttercup plant with a yellow flower and deeply
+    /// divided, green leaves", and that passed: it named the buttercup. A seed must be called a seed.</summary>
+    public static string? MissingPart(string saw, string name)
+    {
+        if (NamedPart(name) is not { } part) return null;
+        var words = Words().Matches(saw.ToLowerInvariant()).Select(m => Singular(m.Value)).ToHashSet();
+        return words.Contains(part) ? null : part;
+    }
+
+    /// <summary>Whether a failed check says the picture showed remains (a fossil, a skeleton, bones, a skull, jaws) and
+    /// not the animal: what every photo of some extinct animals is. Read from the reason kept in brackets after the
+    /// description, and from the file-name rule's words.</summary>
+    public static bool SaysRemains(string saw)
+    {
+        if (saw.Contains("remains, not the living animal", StringComparison.OrdinalIgnoreCase)) return true;
+        var m = SaysReason().Match(saw);
+        return m.Success && Words().Matches(m.Groups[1].Value.ToLowerInvariant()).Any(w => NotAlive.Contains(w.Value) || w.Value is "skull" or "jaw" or "jaws");
     }
 
     /// <summary>Whether the description itself speaks of more than one thing: a number above one in words or digits, a
@@ -289,6 +318,8 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
                 if (Made.Contains(word)) return word;
                 if (category != RealCategory.Object && Cloth.Contains(word)) return word;
                 if (NotAlive.Contains(word) || NotWhole.Contains(word) || NotTheThing.Contains(word)) return word;
+                // A sign is the thing itself for some objects and is on the side of many vehicles.
+                if (category is not (RealCategory.Vehicle or RealCategory.Object) && Signs.Contains(word)) return word;
                 if (word is "skull" && !(i > 0 && words[i - 1] is "and")) return word;
                 // A bowl that holds things ("in a white bowl", "a bowl of plums"), not the bowl of a spoon or a pipe.
                 if (word is "bowl" && (i + 1 < words.Count && words[i + 1] is "of" || words.Skip(Math.Max(0, i - 4)).Take(i - Math.Max(0, i - 4)).Any(w => w is "in" or "inside" or "into"))) return word;
@@ -419,6 +450,16 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
     private static readonly HashSet<string> NotWhole = ["half", "halved", "halves", "slice", "sliced", "slices", "peeled", "partial", "fragment", "decaying", "rotten", "jaws", "jaw"];
     /// <summary>Parts a picture may be "of a shark's ..." instead of the shark.</summary>
     private static readonly HashSet<string> OwnedParts = ["mouth", "jaw", "head", "tooth", "teeth", "claw", "claws", "tusk", "tusks", "horn", "horns", "footprint", "egg", "eggs", "nest"];
+    /// <summary>Words for a name plate in place of the thing: on 2026-12-08 a museum's label for its megalodon tooth
+    /// ("a metal sign with the name ... and the scientific name Carcharocles megalodon printed on it") passed as the
+    /// megalodon, since it named it and the model said it was the thing.</summary>
+    private static readonly HashSet<string> Signs = ["sign", "signs", "signage", "signboard", "plaque", "placard", "nameplate", "inscription", "caption"];
+    /// <summary>Parts a thing may be named as: see <see cref="NamedPart"/>.</summary>
+    private static readonly HashSet<string> NameParts =
+    [
+        "seed", "egg", "leaf", "flower", "blossom", "feather", "shell", "nest", "cone", "root", "bulb", "sprout", "seedling", "fruit",
+        "nut", "pod", "petal", "tooth", "horn", "antler", "tusk",
+    ];
     private static readonly HashSet<string> NotWholePairs = ["cut in", "cut open", "cut up", "cross section"];
     /// <summary>What a close-up may be of that is not the whole thing: "a close-up ... of a single dolphin head",
     /// "a close-up of several moringa flowers". A close-up of the thing itself is the thing.</summary>
@@ -473,6 +514,9 @@ public sealed partial class OllamaVision(HttpClient http, string model = OllamaV
 
     [GeneratedRegex("[a-z]+")]
     private static partial Regex Words();
+
+    [GeneratedRegex("\\[says \"([^\"]+)\"\\]\\s*$")]
+    private static partial Regex SaysReason();
 
     [GeneratedRegex("[0-9]+")]
     private static partial Regex Digits();

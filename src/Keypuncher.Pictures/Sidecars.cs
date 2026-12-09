@@ -107,7 +107,10 @@ public sealed record WantedEntry(
 {
     [JsonPropertyName("tries")] public int Tries { get; init; }
     [JsonPropertyName("lastTry")] public DateTime? LastTry { get; init; }
-    /// <summary>"no photo found", "offline", "cut-out model missing", "cut-out failed", "failed check".</summary>
+    /// <summary>How many times the image model drew it and the cut-out would not take the drawing. Each try uses
+    /// another seed, and after a few the toy stops drawing it (see <c>ToyHost.MaxDrawTries</c>).</summary>
+    [JsonPropertyName("drawTries")] public int DrawTries { get; init; }
+    /// <summary>"no photo found", "offline", "cut-out model missing", "cut-out failed", "failed check", "only remains found".</summary>
     [JsonPropertyName("reason")] public string? Reason { get; init; }
     /// <summary>Commons file titles already turned down for this thing, so another is tried next time.</summary>
     [JsonPropertyName("exclude")] public IReadOnlyList<string> Exclude { get; init; } = [];

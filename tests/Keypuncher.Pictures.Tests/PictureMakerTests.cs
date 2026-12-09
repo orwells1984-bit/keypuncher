@@ -342,6 +342,8 @@ public sealed class OllamaVisionTests
     [InlineData("a megalodon shark's mouth, a complete representation of its jaws", "megalodon", RealCategory.ExtinctAnimal, "jaws")]
     [InlineData("This is a white, three-dimensional model of a megalodon shark's mouth, featuring numerous large, conical teeth arranged in rows, set against a black background.", "megalodon", RealCategory.ExtinctAnimal, "shark's mouth")]
     [InlineData("a cut-out image of a mammoth's tusk", "mammoth", RealCategory.ExtinctAnimal, "mammoth's tusk")]
+    [InlineData("The image shows a metal sign with the name (Gigantic Shark Teeth) and the scientific name Carcharocles megalodon printed on it. It appears to be a physical sign, likely a display for an exhibit, and is mounted on a wall.", "megalodon", RealCategory.ExtinctAnimal, "sign")]
+    [InlineData("a brass plaque about the great auk", "great auk", RealCategory.ExtinctAnimal, "plaque")]
     [InlineData("a lot of small fish swimming together", "fish", RealCategory.Animal, "a lot")]
     [InlineData("a single oak branch, representing the whole branch of an oak tree", "oak tree", RealCategory.Plant, "branch")]
     [InlineData("a single acacia tree branch with yellow flowers", "acacia tree", RealCategory.Plant, "branch")]
@@ -373,6 +375,62 @@ public sealed class OllamaVisionTests
     {
         Assert.Equal(word, OllamaVision.GiveAway(saw, name, category));
         Assert.Equal($"says \"{word}\"", OllamaVision.Fault(saw, 1, true, true, name, category));
+    }
+
+    /// <summary>A sign is on the side of many good vehicles and is what some objects are.</summary>
+    [Theory]
+    [InlineData("a red double-decker bus with a destination sign above the windscreen", "bus", RealCategory.Vehicle)]
+    [InlineData("a single red octagonal stop sign on a pole", "stop sign", RealCategory.Object)]
+    [InlineData("a single megalodon swimming, with no sign of damage", "megalodon", RealCategory.ExtinctAnimal)]
+    public void A_sign_does_not_fail_a_vehicle_an_object_or_a_negation(string saw, string name, RealCategory category) =>
+        Assert.Null(OllamaVision.GiveAway(saw, name, category));
+
+    /// <summary>2026-12-09: the drawing of "alpine buttercup seed" was a flowering buttercup, and passed.</summary>
+    [Theory]
+    [InlineData("This is a cut-out image of a single alpine buttercup plant with a yellow flower and deeply divided, green leaves, set against a white background.", "alpine buttercup seed", "seed")]
+    [InlineData("a single small brown alpine buttercup seed on white", "alpine buttercup seed", null)]
+    [InlineData("several small dark seeds of the alpine buttercup", "alpine buttercup seed", null)]
+    [InlineData("a single alpine buttercup plant with a yellow flower", "alpine buttercup flower", null)]
+    [InlineData("a single alpine buttercup plant with a yellow flower", "alpine buttercup", null)]
+    [InlineData("a sunflower in bloom", "sunflower", null)]
+    [InlineData("a single robin standing on grass", "robin egg", "egg")]
+    public void A_thing_named_as_a_part_must_be_described_as_that_part(string saw, string name, string? missing)
+    {
+        Assert.Equal(missing, OllamaVision.MissingPart(saw, name));
+        if (missing is not null)
+            Assert.Equal($"does not show the {missing}", OllamaVision.Fault(saw, 1, true, true, name, RealCategory.Plant));
+    }
+
+    [Fact]
+    public void A_thing_named_as_a_part_is_drawn_as_that_part()
+    {
+        var prompt = GenerationPrompt.For("alpine buttercup seed", RealCategory.Plant);
+        Assert.Contains("one single alpine buttercup seed", prompt);
+        Assert.DoesNotContain("plant", prompt);
+        Assert.Contains("alpine buttercup plant", GenerationPrompt.For("alpine buttercup", RealCategory.Plant));
+    }
+
+    [Theory]
+    [InlineData("a pale pink ammonite fossil [says \"fossil\"]", true)]
+    [InlineData("the skull of a cave bear [says \"skull\"]", true)]
+    [InlineData("File:X.jpg: in category fossils: remains, not the living animal [file name]", true)]
+    [InlineData("a metal sign [says \"sign\"]", false)]
+    [InlineData("two dodos [counted 2]", false)]
+    [InlineData("a fossil-like shell", false)]
+    public void A_failed_check_says_when_the_picture_showed_remains(string saw, bool remains) =>
+        Assert.Equal(remains, OllamaVision.SaysRemains(saw));
+
+    /// <summary>2026-12-09: three things were drawn with the same seed at every sleep and refused the same way.</summary>
+    [Fact]
+    public void A_drawing_the_cut_out_refused_is_drawn_next_with_another_seed()
+    {
+        var fresh = new WantedEntry("ammonite", "ammonite", RealCategory.ExtinctAnimal, DateTime.UnixEpoch) { Reason = "no photo found", Tries = 5 };
+        Assert.Equal(1, PictureMaker.DrawSeed(1, fresh));
+        Assert.Equal(3, PictureMaker.DrawSeed(3, fresh));
+        Assert.Equal(1001, PictureMaker.DrawSeed(1, fresh with { DrawTries = 1, Reason = "cut-out failed: too small" }));
+        Assert.Equal(3002, PictureMaker.DrawSeed(2, fresh with { DrawTries = 3 }));
+        // From before the count was kept: the seed it failed with is not used again.
+        Assert.Equal(1001, PictureMaker.DrawSeed(1, fresh with { Reason = "cut-out failed: too small", Tries = 27 }));
     }
 
     /// <summary>gemma3 calls most cut-outs "a close-up, cut-out image"; on 2026-11-20 those words alone took five good
