@@ -31,7 +31,7 @@ public sealed class KeyboardHook : IDisposable
     private const int SlowMilliseconds = 150;
     private const uint ToUnicodeKeepKeyboardState = 0x04;
     private const string IcelandicLayout = "0000040F";
-    private const uint INPUT_KEYBOARD = 1, KEYEVENTF_KEYUP = 0x02;
+    private const uint INPUT_KEYBOARD = 1, KEYEVENTF_EXTENDEDKEY = 0x01, KEYEVENTF_KEYUP = 0x02;
     /// <summary>A virtual-key code Windows assigns to nothing.</summary>
     private const ushort VK_UNUSED = 0xE8;
 
@@ -192,23 +192,24 @@ public sealed class KeyboardHook : IDisposable
         // changes it. So a release whose key Windows has down is one whose press got past the hook.
         var heldInWindows = !down && (GetAsyncKeyState((int)k.vkCode) & 0x8000) != 0;
         var keep = _gate.Keep((int)k.vkCode, down, ctrl, shift, alt, block, heldInWindows);
-        if (heldInWindows) NoteEscaped((int)k.vkCode, scan);
+        // A Win key's release is sent by the toy instead (see NoteEscaped), so this one is kept.
+        if (heldInWindows) keep = NoteEscaped((int)k.vkCode, scan, (k.flags & LLKHF_EXTENDED) != 0);
         NoteSlowness(began, scan, down);
         return keep ? 1 : CallNextHookEx(_hook, nCode, wParam, lParam);
     }
 
-    /// <summary>Logs a key whose press reached Windows although the toy keeps the keyboard; its release is let
-    /// through so Windows does not go on thinking it held. A Win key released with nothing pressed in between
-    /// opens Start, so an unused key is sent first (the toy's own input, which the hook lets through).</summary>
-    private void NoteEscaped(int vk, int scan)
+    /// <summary>Logs a key whose press reached Windows although the toy keeps the keyboard, and says whether the
+    /// hook keeps its release: no, it is let through so Windows does not go on thinking the key held. Only a Win
+    /// key's release is kept, because released with nothing pressed in between it opens Start: the toy sends an
+    /// unused key and then the release itself (its own input, which the hook lets through), in that order.</summary>
+    private bool NoteEscaped(int vk, int scan, bool extended)
     {
-        if (SystemKeys.IsWin(vk))
-        {
-            var size = Marshal.SizeOf<INPUT>();
-            INPUT[] unused = [Key(VK_UNUSED, up: false), Key(VK_UNUSED, up: true)];
-            SendInput((uint)unused.Length, unused, size);
-        }
-        Log.Warn("keyboard", $"the press of key {scan:X} (virtual key {vk:X}) had reached Windows although the toy keeps the keyboard; its release is let through too, so Windows does not think it is still held");
+        Log.Warn("keyboard", $"the press of key {scan:X} (virtual key {vk:X}) had reached Windows although the toy keeps the keyboard; its release goes there too, so Windows does not think it is still held");
+        if (!SystemKeys.IsWin(vk)) return false;
+        INPUT[] keys = [Key(VK_UNUSED, up: false), Key(VK_UNUSED, up: true), Key((ushort)vk, up: true, extended)];
+        if (SendInput((uint)keys.Length, keys, Marshal.SizeOf<INPUT>()) == keys.Length) return true;
+        Log.Warn("keyboard", $"the Win key's release could not be sent (error {Marshal.GetLastWin32Error()}); the key's own release is let through");
+        return false;
     }
 
     /// <summary>Logs, at most every 10 s, a key the hook took long to answer: Windows hands such a key on by
@@ -223,10 +224,10 @@ public sealed class KeyboardHook : IDisposable
         Log.Warn("keyboard", $"the keyboard hook took {took} ms to answer key {scan:X} ({(down ? "down" : "up")}); Windows hands a key on by itself when the answer is slow, so it may have reached Windows");
     }
 
-    private static INPUT Key(ushort vk, bool up) => new()
+    private static INPUT Key(ushort vk, bool up, bool extended = false) => new()
     {
         type = INPUT_KEYBOARD,
-        ki = new KEYBDINPUT { wVk = vk, dwFlags = up ? KEYEVENTF_KEYUP : 0, dwExtraInfo = (IntPtr)(nint)OwnInput },
+        ki = new KEYBDINPUT { wVk = vk, dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0), dwExtraInfo = (IntPtr)(nint)OwnInput },
     };
 
     /// <summary>Logs, at most every 10 s, a key that reached the hook late: the process was held up (a long
