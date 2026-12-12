@@ -135,4 +135,15 @@ public class KeyGateTests
         Assert.False(gate.Keep(SystemKeys.LeftWin, down: true, false, false, false, KeyBlock.None));
         Assert.False(gate.Keep(SystemKeys.LeftWin, down: false, false, false, false, KeyBlock.None));
     }
+
+    [Fact]
+    public void A_release_goes_to_Windows_when_the_kept_press_reached_it_anyway()
+    {
+        var gate = new KeyGate();
+        Assert.True(gate.Keep(0xA2, down: true, ctrl: false, shift: false, alt: false, KeyBlock.All));
+        Assert.False(gate.Keep(0xA2, down: false, ctrl: false, shift: false, alt: false, KeyBlock.All, heldInWindows: true));
+        // The key is up again for the gate: the next press is kept as usual, and so is its release.
+        Assert.True(gate.Keep(0xA2, down: true, ctrl: false, shift: false, alt: false, KeyBlock.All));
+        Assert.True(gate.Keep(0xA2, down: false, ctrl: false, shift: false, alt: false, KeyBlock.All));
+    }
 }

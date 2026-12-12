@@ -34,13 +34,18 @@ public sealed class KeyGate
     /// <param name="shift">Shift is held, as the hook tracks it.</param>
     /// <param name="alt">Alt is held, as Windows flags it on the key.</param>
     /// <param name="block">What the toy keeps from Windows right now.</param>
-    public bool Keep(int vk, bool down, bool ctrl, bool shift, bool alt, KeyBlock block)
+    /// <param name="heldInWindows">Windows itself has this key down. For a key the gate kept that means the press
+    /// reached Windows anyway (Windows hands a key on by itself when the hook answers too slowly), so its release
+    /// must go there too: kept back, it left a Ctrl or Win held in Windows in the plays of 2026-12-06, -09 and
+    /// -11.</param>
+    public bool Keep(int vk, bool down, bool ctrl, bool shift, bool alt, KeyBlock block, bool heldInWindows = false)
     {
         vk &= 0xFF;
         var seen = _keys[vk];
         if (!down)
         {
             _keys[vk] = Seen.Up;
+            if (heldInWindows) return false;
             // A release whose press was never seen (held since before the toy started) goes to Windows: a stray
             // release does nothing, a missing one leaves a key stuck.
             return seen == Seen.Kept;

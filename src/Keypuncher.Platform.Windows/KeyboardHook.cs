@@ -26,9 +26,14 @@ public sealed class KeyboardHook : IDisposable
     /// <summary>How often the hook is put in again, in case Windows removed it after timeouts.</summary>
     private const uint RenewMilliseconds = 5000;
     /// <summary>A key this late reaching the hook was close to, or past, Windows' timeout.</summary>
-    private const int LateMilliseconds = 500;
+    private const int LateMilliseconds = 200;
+    /// <summary>An answer this slow was close to, or past, Windows' timeout (300 ms unless set otherwise).</summary>
+    private const int SlowMilliseconds = 150;
     private const uint ToUnicodeKeepKeyboardState = 0x04;
     private const string IcelandicLayout = "0000040F";
+    private const uint INPUT_KEYBOARD = 1, KEYEVENTF_EXTENDEDKEY = 0x01, KEYEVENTF_KEYUP = 0x02;
+    /// <summary>A virtual-key code Windows assigns to nothing.</summary>
+    private const ushort VK_UNUSED = 0xE8;
 
     private readonly Action<KeyPress, bool> _onKey;
     private readonly KeyGate _gate = new();
@@ -42,7 +47,7 @@ public sealed class KeyboardHook : IDisposable
     private IntPtr _layout;
     private uint _threadId;
     private bool _ctrl, _shift;
-    private long _lastLateLog;
+    private long _lastLateLog, _lastSlowLog;
     private volatile bool _released;
 
     /// <param name="onKey">Called on the hook thread for every key, with whether the toy's window is in front;
@@ -154,6 +159,7 @@ public sealed class KeyboardHook : IDisposable
         // The toy's own synthesized keys (the releases at the end) go straight to Windows.
         if ((k.flags & LLKHF_INJECTED) != 0 && k.dwExtraInfo == OwnInput) return CallNextHookEx(_hook, nCode, wParam, lParam);
         NoteLateness(k.time);
+        var began = Environment.TickCount64;
 
         var down = (int)wParam is WM_KEYDOWN or WM_SYSKEYDOWN;
         var scan = (int)k.scanCode | ((k.flags & LLKHF_EXTENDED) != 0 ? 0xE000 : 0);
@@ -182,8 +188,47 @@ public sealed class KeyboardHook : IDisposable
             // does not hold up the hook.
             Log.Error("keyboard", $"handling key {press.ScanCode:X} ({(down ? "down" : "up")}) failed", e);
         }
-        return _gate.Keep((int)k.vkCode, down, ctrl, shift, alt, block) ? 1 : CallNextHookEx(_hook, nCode, wParam, lParam);
+        // Inside the hook Windows' own key state is still the one from before this key, and a kept key never
+        // changes it. So a release whose key Windows has down is one whose press got past the hook.
+        var heldInWindows = !down && (GetAsyncKeyState((int)k.vkCode) & 0x8000) != 0;
+        var keep = _gate.Keep((int)k.vkCode, down, ctrl, shift, alt, block, heldInWindows);
+        // A Win key's release is sent by the toy instead (see NoteEscaped), so this one is kept.
+        if (heldInWindows) keep = NoteEscaped((int)k.vkCode, scan, (k.flags & LLKHF_EXTENDED) != 0);
+        NoteSlowness(began, scan, down);
+        return keep ? 1 : CallNextHookEx(_hook, nCode, wParam, lParam);
     }
+
+    /// <summary>Logs a key whose press reached Windows although the toy keeps the keyboard, and says whether the
+    /// hook keeps its release: no, it is let through so Windows does not go on thinking the key held. Only a Win
+    /// key's release is kept, because released with nothing pressed in between it opens Start: the toy sends an
+    /// unused key and then the release itself (its own input, which the hook lets through), in that order.</summary>
+    private bool NoteEscaped(int vk, int scan, bool extended)
+    {
+        Log.Warn("keyboard", $"the press of key {scan:X} (virtual key {vk:X}) had reached Windows although the toy keeps the keyboard; its release goes there too, so Windows does not think it is still held");
+        if (!SystemKeys.IsWin(vk)) return false;
+        INPUT[] keys = [Key(VK_UNUSED, up: false), Key(VK_UNUSED, up: true), Key((ushort)vk, up: true, extended)];
+        if (SendInput((uint)keys.Length, keys, Marshal.SizeOf<INPUT>()) == keys.Length) return true;
+        Log.Warn("keyboard", $"the Win key's release could not be sent (error {Marshal.GetLastWin32Error()}); the key's own release is let through");
+        return false;
+    }
+
+    /// <summary>Logs, at most every 10 s, a key the hook took long to answer: Windows hands such a key on by
+    /// itself, and its release then has to follow it (see <see cref="NoteEscaped"/>).</summary>
+    private void NoteSlowness(long began, int scan, bool down)
+    {
+        var took = Environment.TickCount64 - began;
+        if (took < SlowMilliseconds) return;
+        var now = Environment.TickCount64;
+        if (now - _lastSlowLog < 10_000) return;
+        _lastSlowLog = now;
+        Log.Warn("keyboard", $"the keyboard hook took {took} ms to answer key {scan:X} ({(down ? "down" : "up")}); Windows hands a key on by itself when the answer is slow, so it may have reached Windows");
+    }
+
+    private static INPUT Key(ushort vk, bool up, bool extended = false) => new()
+    {
+        type = INPUT_KEYBOARD,
+        ki = new KEYBDINPUT { wVk = vk, dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0), dwExtraInfo = (IntPtr)(nint)OwnInput },
+    };
 
     /// <summary>Logs, at most every 10 s, a key that reached the hook late: the process was held up (a long
     /// garbage collection, say), and past about a second Windows hands the key on by itself.</summary>
@@ -216,12 +261,32 @@ public sealed class KeyboardHook : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct MSG { public IntPtr hwnd; public uint message; public UIntPtr wParam; public IntPtr lParam; public uint time; public int ptX, ptY; }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+
+    // The union's largest member is MOUSEINPUT; its size is padded to it so SendInput accepts cbSize.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT
+    {
+        public uint type;
+        public INPUTUNION u;
+        public KEYBDINPUT ki { readonly get => u.ki; set => u.ki = value; }
+    }
+
     private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool UnhookWindowsHookEx(IntPtr hhk);
     [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
+    [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int ToUnicodeEx(uint wVirtKey, uint wScanCode, byte[] lpKeyState, StringBuilder pwszBuff, int cchBuff, uint wFlags, IntPtr dwhkl);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr LoadKeyboardLayout(string pwszKLID, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr GetKeyboardLayout(uint idThread);
