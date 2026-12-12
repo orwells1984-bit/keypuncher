@@ -30,7 +30,7 @@ public sealed class PictureMaker(PictureFolder folder, IImageMaker maker, ICutOu
     private readonly PictureChecks? _checks = checker is null ? null : new PictureChecks(folder, checker, clock, note);
 
     /// <summary>The wanted reasons that mean the photo sources are done with a thing, so the image model may try.</summary>
-    public static readonly string[] GapReasons = ["no photo found", "no article"];
+    public static readonly string[] GapReasons = ["no photo found", "no article", PictureChecks.OnlyRemains];
 
     /// <summary>Whether a wanted thing is one the image model should draw: the photo sources gave up on it, or it
     /// has been tried at least three times for any reason but the network.</summary>
@@ -38,6 +38,20 @@ public sealed class PictureMaker(PictureFolder folder, IImageMaker maker, ICutOu
         !ToyNames.IsInvented(wanted.Name)
         && (GapReasons.Contains(wanted.Reason ?? "", StringComparer.OrdinalIgnoreCase)
             || (wanted.Tries >= 3 && wanted.Reason is not ("offline" or PhotoFetcher.ModelMissing)));
+
+    /// <summary>How many drawings of one thing the cut-out may refuse before the toy stops drawing it. Until
+    /// 2026-12-09 there was no end, and every try used the same seed: a plastic straw, a dandelion clock and a brown
+    /// bean were each drawn the same way and refused the same way at every sleep, a minute of the card apiece.</summary>
+    public const int MaxDrawTries = 4;
+
+    /// <summary>The seed for a drawing the toy makes: the picture's number, so a thing drawn again after the checker
+    /// turned its drawing down is drawn anew, moved on by a thousand for each drawing the cut-out refused, so that one
+    /// is not drawn again. An entry from before refused drawings were counted, left at "cut-out failed", counts as one.</summary>
+    public static long DrawSeed(int pictureId, WantedEntry wanted)
+    {
+        var refused = wanted.DrawTries == 0 && wanted.Reason?.StartsWith("cut-out failed", StringComparison.OrdinalIgnoreCase) == true ? 1 : wanted.DrawTries;
+        return pictureId + (1000L * refused);
+    }
 
     /// <summary>Makes a picture for a thing with none. The seed is the number of tries so far unless given, so the
     /// next try after a failed cut-out is a different picture. With <paramref name="hold"/> the picture waits out of
@@ -80,7 +94,7 @@ public sealed class PictureMaker(PictureFolder folder, IImageMaker maker, ICutOu
         {
             var why = result.Reason ?? "no matte";
             if (!replacing) folder.WriteSidecar(sidecar with { CutOut = $"{result.Model} failed: {why}" });
-            folder.Wanted.Bump(slug, $"cut-out failed: {why}", now);
+            folder.Wanted.Bump(slug, $"cut-out failed: {why}", now, drawn: true);
             Note($"{name}: cut-out by {result.Model} failed: {why}");
             return MakeOutcome.CutOutFailed;
         }

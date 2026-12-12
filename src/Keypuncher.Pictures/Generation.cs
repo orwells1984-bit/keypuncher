@@ -10,8 +10,12 @@ namespace Keypuncher.Pictures;
 /// easy job and the toy gets a picture-book figure rather than a scene.</summary>
 public static class GenerationPrompt
 {
+    /// <remarks>A thing named as a part ("alpine buttercup seed") is asked for as that part: as "one whole alpine
+    /// buttercup seed plant, entire plant visible" it came out a flowering buttercup (2026-12-09).</remarks>
     public static string For(string name, RealCategory category) => category switch
     {
+        RealCategory.Plant or RealCategory.Animal when OllamaVision.NamedPart(name) is not null =>
+            $"a close-up photo of one single {name}, whole, plain white background, studio lighting, sharp, centered",
         RealCategory.ExtinctAnimal => $"a realistic life restoration of one whole {name}, full body, side view, plain white background, museum illustration style, centered",
         RealCategory.Plant => $"a photo of one whole {name} plant, entire plant visible, plain white background, centered",
         RealCategory.Vehicle or RealCategory.Object => $"a photo of one {name}, whole, three-quarter view, plain white background, product photo, centered",

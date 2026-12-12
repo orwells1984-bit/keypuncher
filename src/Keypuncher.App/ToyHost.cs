@@ -182,9 +182,16 @@ public sealed class ToyHost : IDisposable
         Log.Safely("pictures", "holding the photos in play to today's file-name rules", () =>
         {
             var sweep = new PictureChecks(PictureFolder, new OllamaVision(_ollamaHttp, PictureCheckModel), note: NotePicture);
-            if (sweep.SweepFileNames() is not { Count: > 0 } taken) return;
-            foreach (var name in taken) Pictures.Invalidate(name);
-            Story($"{taken.Count} photo{(taken.Count == 1 ? "" : "s")} taken out of play by file name: {string.Join(", ", taken)}");
+            if (sweep.SweepFileNames() is { Count: > 0 } taken)
+            {
+                foreach (var name in taken) Pictures.Invalidate(name);
+                Story($"{taken.Count} photo{(taken.Count == 1 ? "" : "s")} taken out of play by file name: {string.Join(", ", taken)}");
+            }
+            if (sweep.SweepDescriptions() is { Count: > 0 } described)
+            {
+                foreach (var name in described) Pictures.Invalidate(name);
+                Story($"{described.Count} picture{(described.Count == 1 ? "" : "s")} taken out of play by what the checker had said of {(described.Count == 1 ? "it" : "them")}: {string.Join(", ", described)}");
+            }
         });
         PictureJobs.RetryWanted();
         _imageModel = FindImageModel(DataFolder);
@@ -736,6 +743,7 @@ public sealed class ToyHost : IDisposable
         if (_imageModel is null || !CutOut.IsAvailable) return [];
         return [.. PictureFolder.Wanted.All()
             .Where(w => PictureMaker.IsGap(w) && !string.Equals(w.Reason, "no article", StringComparison.OrdinalIgnoreCase)
+                && w.DrawTries < PictureMaker.MaxDrawTries
                 && !PictureFolder.HasPicture(w.Slug) && !PictureJobs.IsPending(w.Name))
             .OrderBy(w => w.LastTry ?? DateTime.MinValue).Take(MaxDrawnPerSleep)];
     }
@@ -792,7 +800,10 @@ public sealed class ToyHost : IDisposable
             // What the grown-ups or the director filed the thing as wins over the wanted list's older guess. The seed
             // is the picture's number, so a thing drawn again after the checker turned its drawing down is drawn anew.
             var category = PictureFolder.Cards.Get(gap.Slug)?.Category ?? gap.Category;
-            var outcome = await maker.MakeAsync(gap.Name, category, seed: PictureFolder.NextId(gap.Slug), ct: ct, hold: true).ConfigureAwait(false);
+            var seed = PictureMaker.DrawSeed(PictureFolder.NextId(gap.Slug), gap);
+            var outcome = await maker.MakeAsync(gap.Name, category, seed: seed, ct: ct, hold: true).ConfigureAwait(false);
+            if (outcome == MakeOutcome.CutOutFailed && PictureFolder.Wanted.Get(gap.Slug) is { DrawTries: >= PictureMaker.MaxDrawTries } spent)
+                Story($"{gap.Name}: drawn {spent.DrawTries} times and never cut out; the toy stops drawing it (a grown-up can still add a picture)");
             ct.ThrowIfCancellationRequested();
             if (outcome == MakeOutcome.Made) drawn++;
             if (outcome == MakeOutcome.ModelMissing) break;
@@ -878,7 +889,9 @@ public sealed class ToyHost : IDisposable
                     }
                     failed++;
                     MainThread.BeginInvokeOnMainThread(() => Pictures.Invalidate(name));
-                    PictureJobs.Enqueue(name, picture.Category, again: true);
+                    // One whose photos show only its remains is drawn below instead of fetched again.
+                    if (PictureFolder.Wanted.Get(picture.Slug) is not { Reason: PictureChecks.OnlyRemains })
+                        PictureJobs.Enqueue(name, picture.Category, again: true);
                 }
                 if (silent) break;
                 var fetching = System.Diagnostics.Stopwatch.StartNew();
