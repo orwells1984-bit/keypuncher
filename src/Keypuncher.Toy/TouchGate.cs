@@ -15,8 +15,10 @@ public sealed class TouchGate(Random random)
 {
     public const double HoldSeconds = 3;
     public const double Timeout = GrownUpGate.Timeout;
-    /// <summary>How far from a corner, as a share of the short screen side, a finger still counts as in it.</summary>
-    public const double CornerReach = 0.18;
+    /// <summary>How far from a corner, as a share of the short screen side, a finger still counts as in it. It was
+    /// 0.18, about 1 cm on a phone: on 2026-12-20 a grown-up's five tries on a CAT S61 landed 0.14 to 0.38 from the
+    /// corners and none opened the page. The hold, the lone two fingers and the named shapes still keep a child out.</summary>
+    public const double CornerReach = 0.4;
     public const int Steps = 4;
     /// <summary>Shape radius as a share of the short side; the slots are a sixth of it apart.</summary>
     public const double ShapeRadius = 0.06;
