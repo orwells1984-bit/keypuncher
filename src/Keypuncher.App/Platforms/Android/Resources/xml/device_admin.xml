@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keypuncher asks for no admin powers of its own: being the phone's device owner only lets it lock the phone to
+     the toy (lock task mode), which a child cannot leave the way screen pinning can be left. -->
+<device-admin>
+    <uses-policies />
+</device-admin>

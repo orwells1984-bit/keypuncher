@@ -162,9 +162,9 @@ public class ReflexInputTests
         Assert.Equal(0, e.Energy);
         Assert.False(e.Awake);
 
-        Assert.Equal(0, w.Touch(0.9, 0.9, 0.05));   // a miss wakes nothing
+        Assert.Null(w.Touch(0.9, 0.9, Wide));   // a miss wakes nothing
         Assert.False(e.Awake);
-        Assert.Equal(1, w.Touch(0.51, 0.5, 0.05));
+        Assert.Same(e, w.Touch(0.51, 0.5, Wide));
         Assert.Equal(1, e.Energy);
 
         Assert.True(e.Awake);
@@ -229,6 +229,63 @@ public class ReflexInputTests
         // Bursts flash in and out; red flashes are the riskiest kind (WCAG 2.3.1).
         foreach (var r in new[] { BuiltInRecipes.Burst, BuiltInRecipes.Sparkle })
             Assert.InRange(r.Body.Hue, 20, 340);
+    }
+
+    private const double Wide = 16.0 / 9.0;
+
+    [Fact]
+    public void A_touch_lands_on_a_thing_anywhere_on_its_drawn_body_and_a_little_past_it()
+    {
+        var w = new World { Style = ArtStyle.Toddler };
+        var e = AddThing(w, born: 0);
+        var r = ThingSize.BodyRadius(e, w.Style);
+        // Straight down by the drawn radius plus most of the padding still hits, on a wide screen and a tall one;
+        // the old raw-fraction reach of 0.08 missed the lower part of most things.
+        Assert.Same(e, w.Touch(0.5, 0.5 + r + World.TouchPadding - 0.01, Wide));
+        Assert.Same(e, w.Touch(0.5 + ((r + World.TouchPadding - 0.01) / Wide), 0.5, Wide));
+        Assert.Null(w.Touch(0.5, 0.5 + r + World.TouchPadding + 0.02, Wide));
+        Assert.Same(e, w.Touch(0.5, 0.5 + ((r + World.TouchPadding - 0.01) * (9.0 / 16)), 9.0 / 16));
+    }
+
+    [Fact]
+    public void A_touch_on_a_plants_head_lands_on_the_plant()
+    {
+        var w = new World { Style = ArtStyle.Toddler };
+        var plant = BuiltInRecipes.Palette.First(p => p.Kind == RecipeKind.Plant && !p.Body.Shape.IsPicture());
+        var e = w.Add(new Entity { Id = w.NextId(), Role = EntityRole.Thing, Recipe = plant, X = 0.5, Y = 0.9, Born = 0 });
+        var r = ThingSize.BodyRadius(e, w.Style);
+        Assert.Same(e, w.Touch(0.5, 0.9 - (ThingSize.StemRadii * r), Wide));   // the middle of its drawn head
+        Assert.Null(w.Touch(0.5, 0.9 - (ThingSize.StemRadii * r) - r - World.TouchPadding - 0.03, Wide));
+    }
+
+    [Fact]
+    public void Fingers_of_one_hand_are_one_touch_and_a_resting_hand_is_not_part_of_the_next()
+    {
+        var g = new TouchGrouper();
+        Assert.Equal(new TouchDown(TouchKind.Tap, 1), g.Down(1, 0.40, 0.5, Wide, 10.00));
+        Assert.Equal(new TouchDown(TouchKind.Joined, 2), g.Down(2, 0.45, 0.55, Wide, 10.02));
+        Assert.Equal(new TouchDown(TouchKind.Joined, 3), g.Down(3, 0.50, 0.5, Wide, 10.04));
+        // The hand stays down; a finger of the other hand a second later is a tap of its own, not a fourth finger.
+        Assert.Equal(new TouchDown(TouchKind.Tap, 1), g.Down(4, 0.8, 0.3, Wide, 11.0));
+        // Hard on its heels, far away, is a new touch answered softly.
+        Assert.Equal(new TouchDown(TouchKind.Repeat, 1), g.Down(5, 0.1, 0.9, Wide, 11.2));
+    }
+
+    [Fact]
+    public void A_sliding_finger_leaves_trail_points_once_it_is_past_a_wobble()
+    {
+        var g = new TouchGrouper();
+        g.Down(1, 0.2, 0.5, Wide, 0);
+        Assert.Null(g.Move(1, 0.21, 0.5, Wide));   // a wobble
+        var points = 0;
+        for (var x = 0.22; x <= 0.8; x += 0.01)
+            if (g.Move(1, x, 0.5, Wide) is not null) points++;
+        // 0.6 of the width is about 1.07 short sides: one point every TrailStep.
+        Assert.InRange(points, 12, 16);
+        g.Down(2, 0.25, 0.55, Wide, 0.05);   // a second finger of the same hand leaves no line of its own
+        Assert.Null(g.Move(2, 0.6, 0.55, Wide));
+        g.Up(1);
+        Assert.Null(g.Move(1, 0.9, 0.5, Wide));
     }
 
     private static Entity AddThing(World w, double born, Recipe? recipe = null) =>

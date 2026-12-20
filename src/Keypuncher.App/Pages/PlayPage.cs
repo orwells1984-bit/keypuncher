@@ -192,6 +192,7 @@ public sealed class PlayPage : ContentPage
     private void DrawFrame(SKPaintSurfaceEventArgs e)
     {
         (_width, _height) = (e.Info.Width, e.Info.Height);
+        _host.Engine.Aspect = (double)_width / _height;
         Doing("drawing the scene");
         var gate = _host.Engine.Gate;
         var touchGate = _host.Engine.TouchGate;
@@ -357,6 +358,8 @@ public sealed class PlayPage : ContentPage
 
     private void HandleTouch(SKTouchEventArgs e)
     {
+        // Before the first frame the page does not know its size, so a touch cannot be placed.
+        if (_width <= 1 || _height <= 1) return;
         var (x, y, aspect) = (e.Location.X / _width, e.Location.Y / _height, (double)_width / _height);
         switch (e.ActionType)
         {
@@ -364,7 +367,7 @@ public sealed class PlayPage : ContentPage
                 _fingers.Add(e.Id);
                 _taps++;
                 _timeline?.Add("tap", ("x", x), ("y", y), ("fingers", _fingers.Count));
-                _host.Engine.OnFingerDown(e.Id, x, y, aspect, _fingers.Count);
+                _host.Engine.OnFingerDown(e.Id, x, y, aspect);
                 break;
             case SKTouchAction.Moved:
                 _host.Engine.OnFingerMove(e.Id, x, y, aspect);

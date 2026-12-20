@@ -97,7 +97,7 @@ public sealed class PicturesPanel : ContentView
             Spacing = 10,
             Children =
             {
-                new HorizontalStackLayout { Spacing = 12, Children = { _filter, _search } },
+                Across(12, _filter, _search),
                 _count, _note, _rows,
             },
         };
@@ -239,7 +239,7 @@ public sealed class PicturesPanel : ContentView
             i => Change(thing, card => card with { Climb = (ClimbChoice)i }));
         left.Add(new HorizontalStackLayout { Spacing = 8, Children = { kindPicker, climbPicker } });
         // The words sit beside the ladder; the chooser strip, when open, runs under both.
-        column.Add(new HorizontalStackLayout { Spacing = 20, Children = { left, WordsPanel(thing) } });
+        column.Add(Across(20, left, WordsPanel(thing)));
 
         if (_open is { } o && o.Slug == thing.Slug) column.Add(Chooser(thing, recipe, o.Stage, style, jobs));
 
@@ -711,6 +711,15 @@ public sealed class PicturesPanel : ContentView
         var b = new Button { Text = text, Padding = new Thickness(14, 8), FontSize = 13, HorizontalOptions = LayoutOptions.Start };
         b.Clicked += (_, _) => action();
         return b;
+    }
+
+    /// <summary>Views side by side, or on a phone, whose screen is too narrow for the ladder and the words together,
+    /// one under the other.</summary>
+    private static Layout Across(double spacing, params View[] views)
+    {
+        Layout row = OperatingSystem.IsAndroid() ? new VerticalStackLayout { Spacing = spacing } : new HorizontalStackLayout { Spacing = spacing };
+        foreach (var v in views) row.Add(v);
+        return row;
     }
 
     private static Button Small(string text) => new() { Text = text, Padding = new Thickness(10, 6), FontSize = 13 };

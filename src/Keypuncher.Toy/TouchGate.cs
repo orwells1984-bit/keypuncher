@@ -106,6 +106,16 @@ public sealed class TouchGate(Random random)
 
     public void Cancel() => Challenge = null;
 
+    /// <summary>Forgets every finger and any hold or challenge: after the page changes, lifts may have gone to the old
+    /// page, and a finger still counted as down would stop the next hold from ever starting.</summary>
+    public void Reset()
+    {
+        _fingers.Clear();
+        _holdSince = null;
+        _waitForLift = false;
+        Challenge = null;
+    }
+
     /// <summary>How far through the corner hold the grown-up is (0 to 1) and how strongly to draw it, for the same ring
     /// the Esc hold fills: nothing for the first <see cref="GrownUpGate.CueAfterSeconds"/>, then a short fade in.</summary>
     public (double Progress, double Opacity) HoldCue(double now)

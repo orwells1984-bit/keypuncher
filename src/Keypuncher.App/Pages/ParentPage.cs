@@ -64,7 +64,7 @@ public sealed class ParentPage : ContentPage
         _pictureList = new PicturesPanel(host,
             () => CalmChoices[Math.Max(0, _calm!.SelectedIndex)].Level,
             tag => _weights.TryGetValue(tag, out var weight) ? weight.Value : 0);
-        var layout = new VerticalStackLayout { Padding = 40, Spacing = 14, MaximumWidthRequest = 1040 };
+        var layout = new VerticalStackLayout { Padding = Phone ? 12 : 40, Spacing = 14, MaximumWidthRequest = 1040 };
         layout.Add(new Label { Text = "Keypuncher, for grown-ups", FontSize = 32, FontAttributes = FontAttributes.Bold });
 
         // The two ways out first, where nobody has to look for them.
@@ -72,7 +72,7 @@ public sealed class ParentPage : ContentPage
         play.BackgroundColor = Color.FromArgb("#2E7D32");
         _quitButton = Button("Quit Keypuncher", Quit);
         _quitButton.BackgroundColor = Color.FromArgb("#C62828");
-        layout.Add(new HorizontalStackLayout { Spacing = 12, Children = { play, _quitButton } });
+        layout.Add(Across(play, _quitButton));
 
         layout.Add(Heading("Languages"));
         layout.Add(new Label { Text = "How often each language is picked for a play session. One session keeps one language, so each key keeps one sound. Icelandic leads." });
@@ -117,16 +117,16 @@ public sealed class ParentPage : ContentPage
         layout.Add(Row("Record play", _recordPlay));
         layout.Add(new Label { Text = $"Each play session is saved as a small video (4 frames a second, stamped with the time the log uses) in {Path.Combine(host.DataFolder, ToyHost.VideosName)}, so a problem can be looked at afterwards; test mode is always recorded. Nothing leaves this computer, and the oldest videos are deleted past 4 GB. When play starts and ends, the goodnight and how many keys were pressed go in {Path.Combine(host.DataFolder, ToyHost.DirectorLogName)}.", FontSize = 13 });
         _recordCamera = new Switch { IsToggled = s.RecordCamera };
-        layout.Add(Row("Film the child", _recordCamera));
+        layout.Add(OnComputer(Row("Film the child", _recordCamera)));
         _cameraStatus = new Label { Text = "Looking for a camera...", FontSize = 13 };
-        layout.Add(new Label { Text = $"During play the webcam films the child and the microphone records, so the child's reactions can be gauged afterwards; nothing leaves this computer. The files go in {Path.Combine(host.DataFolder, ToyHost.CameraName)}, and the oldest are deleted past {CameraRecorder.MaxFolderBytes / 1e9:0} GB. What the toy did, moment by moment, goes beside the screen videos as play-....timeline.jsonl. When the camera has seen neither the child's face nor any movement where the child was for {ChildInView.QuietFor:0} seconds, a small camera picture shows in the corner of play until it sees the child again. Windows' Settings > Privacy > Camera must let desktop apps use the camera.", FontSize = 13 });
+        layout.Add(OnComputer(new Label { Text = $"During play the webcam films the child and the microphone records, so the child's reactions can be gauged afterwards; nothing leaves this computer. The files go in {Path.Combine(host.DataFolder, ToyHost.CameraName)}, and the oldest are deleted past {CameraRecorder.MaxFolderBytes / 1e9:0} GB. What the toy did, moment by moment, goes beside the screen videos as play-....timeline.jsonl. When the camera has seen neither the child's face nor any movement where the child was for {ChildInView.QuietFor:0} seconds, a small camera picture shows in the corner of play until it sees the child again. Windows' Settings > Privacy > Camera must let desktop apps use the camera.", FontSize = 13 }));
         _cameraPicker = ChoicePicker(["Looking for cameras..."], 0);
         _cameraPicker.SelectedIndexChanged += (_, _) => { if (_cameraPicker.SelectedIndex >= 0 && _cameraPicker.SelectedIndex < _cameras.Count) ShowPreview(); };
-        layout.Add(Row("Camera", _cameraPicker));
-        layout.Add(new HorizontalStackLayout { Spacing = 16, Children = { new Label { WidthRequest = 220 }, _cameraPreview, Button("Look again", ShowPreview) } });
+        layout.Add(OnComputer(Row("Camera", _cameraPicker)));
+        layout.Add(OnComputer(new HorizontalStackLayout { Spacing = 16, Children = { new Label { WidthRequest = 220 }, _cameraPreview, Button("Look again", ShowPreview) } }));
         _micPicker = ChoicePicker([DefaultMic], 0);
-        layout.Add(Row("Microphone", _micPicker));
-        layout.Add(_cameraStatus);
+        layout.Add(OnComputer(Row("Microphone", _micPicker)));
+        layout.Add(OnComputer(_cameraStatus));
         _ = ShowCamerasAsync(s);
         layout.Add(new Label { Text = DirectorSummary(host), FontSize = 13 });
 
@@ -153,12 +153,12 @@ public sealed class ParentPage : ContentPage
         layout.Add(Heading("Pictures"));
         layout.Add(new Label { Text = $"Each real thing the model picks gets a photo of the real thing, fetched in the background from Wikipedia (Wikidata and iNaturalist as backups), cut out on this computer and kept in {host.PictureFolder.Root} with its credit beside it. The toy draws it step by step as the child meets the thing: shape, silhouette, a few flat colours, then the photo. Nothing is shown before it is cut out, and play never waits on the internet. The cut-out needs two model files (about 400 MB) that are only downloaded from here." });
         _pictures = new Switch { IsToggled = s.Pictures };
-        layout.Add(Row("Fetch pictures from the internet", _pictures));
+        layout.Add(OnComputer(Row("Fetch pictures from the internet", _pictures)));
         layout.Add(_pictureStatus);
         var modelButtons = new HorizontalStackLayout { Spacing = 12 };
         if (!host.Models.AllPresent) modelButtons.Add(Button("Download the cut-out models (about 400 MB)", DownloadModels));
         modelButtons.Add(Button("Fetch wanted pictures now", () => { _host.PictureJobs.RetryWanted(again: true); RefreshPictures(); }));
-        layout.Add(modelButtons);
+        layout.Add(OnComputer(modelButtons));
         layout.Add(new Label { Text = "Every thing the toy knows is listed below with the four rungs of its ladder, drawn as the child sees them; the rung drawn now has a green edge, and a pale rung is one this calm level does not reach. Tap a rung to choose what is drawn there: leave it to the toy, pick one of the thing's pictures, keep the drawn shape, or skip the rung. \"Try another\" fetches a different photo and keeps the old one to choose from; \"Add from a file\" takes a picture of your own (one with a clear background goes in as it is, any other is cut out). A picture you chose or added is never taken out of play by the check: its doubt is only shown here. Beside the rungs is the thing's word in each language that play uses: type it and press Record to say it, Stop when done; it is played back at once. The words also appear in the list under \"Record voices\" below, for recording many in one go.", FontSize = 13 });
         layout.Add(_pictureList);
         RefreshPictures();
@@ -168,13 +168,13 @@ public sealed class ParentPage : ContentPage
             .Select(tag => (Tag: tag, Clips: ClipCatalog.For(tag, host.Words.In(tag)).ToList()))
             .Select(l => $"{l.Tag}: {l.Clips.Count(e => host.Clips.Exists(e.Id))} of {l.Clips.Count(e => !e.Optional)} recorded");
         layout.Add(new Label { Text = string.Join("    ", recorded) });
-        layout.Add(new Label { Text = "A number or a word that nobody recorded is said by a Piper voice: a small speech program that runs on this computer and needs no graphics card. Each sound is made once and kept under " + Path.Combine(host.DataFolder, ToyHost.SpokenName) + ", apart from the recordings, so a recording always wins and is never replaced. Letter sounds are not made this way: a voice says a letter's name, not its sound, so letters stay silent until they are recorded. The voice of a language can be changed under \"Voices\" in settings.json." });
+        layout.Add(OnComputer(new Label { Text = "A number or a word that nobody recorded is said by a Piper voice: a small speech program that runs on this computer and needs no graphics card. Each sound is made once and kept under " + Path.Combine(host.DataFolder, ToyHost.SpokenName) + ", apart from the recordings, so a recording always wins and is never replaced. Letter sounds are not made this way: a voice says a letter's name, not its sound, so letters stay silent until they are recorded. The voice of a language can be changed under \"Voices\" in settings.json." }));
         layout.Add(_voiceStatus);
         _voiceDownload = Button("Download the Piper voices (about 220 MB)", DownloadVoices);
-        layout.Add(_voiceDownload);
+        layout.Add(OnComputer(_voiceDownload));
         RefreshVoices();
-        layout.Add(new Label { Text = "Windows voices installed: " + string.Join(", ", SafeVoices()) + ". Used only where there is no recording and no Piper voice." });
-        layout.Add(Button("Record voices", () => ToyApp.Show(new RecordingPage(_host))));
+        layout.Add(OnComputer(new Label { Text = "Windows voices installed: " + string.Join(", ", SafeVoices()) + ". Used only where there is no recording and no Piper voice." }));
+        layout.Add(OnComputer(Button("Record voices", () => ToyApp.Show(new RecordingPage(_host)))));
 
         layout.Add(Heading("This computer"));
         layout.Add(new Label
@@ -184,12 +184,24 @@ public sealed class ParentPage : ContentPage
                  + $"Drawing: {PlayPage.FramesPerSecond:0} frames a second.  "
                  + $"Things: {host.World.Live.Count} live, {host.World.Baked.Count} in the background.",
         });
-        layout.Add(new Label { Text = $"Emergency exit, for when the toy is covered or the keyboard does nothing (Windows' Xbox mode, say): {MouseExitGesture.HowTo}. The keyboard goes back to Windows at once and the toy closes without the picture check. Then Win+F11 leaves the Xbox full screen mode. It works over any window, and taps on the screen cannot give it." });
-        layout.Add(new Label { Text = XboxMode.Summary() });
-        layout.Add(new Label { Text = host.GameBarSummary });
-        layout.Add(_lockStatus);
-        layout.Add(_lockButton);
+        layout.Add(OnComputer(new Label { Text = $"Emergency exit, for when the toy is covered or the keyboard does nothing (Windows' Xbox mode, say): {MouseExitGesture.HowTo}. The keyboard goes back to Windows at once and the toy closes without the picture check. Then Win+F11 leaves the Xbox full screen mode. It works over any window, and taps on the screen cannot give it." }));
+        layout.Add(OnComputer(new Label { Text = XboxMode.Summary() }));
+        layout.Add(OnComputer(new Label { Text = host.GameBarSummary }));
+        layout.Add(OnComputer(_lockStatus));
+        layout.Add(OnComputer(_lockButton));
         RefreshLock();
+#if ANDROID
+        layout.Add(Heading("This phone"));
+        var activity = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity;
+        var owner = activity is not null && PhoneLock.IsOwner(activity);
+        layout.Add(new Label
+        {
+            Text = owner
+                ? "The toy is this phone's device owner, so play is locked: no Home, Overview or notifications, and the only way out is this page. The power button's menu still works. \"Give the phone back\" ends the lock for good, so the toy can be uninstalled."
+                : "Play is kept on screen with Android's screen pinning, which holding Back and Overview together leaves. For a lock a child cannot leave, make the toy the phone's device owner (docs/phone.md: it needs a phone with no accounts on it).",
+        });
+        if (owner) layout.Add(Button("Give the phone back (stop being its device owner)", () => { if (Microsoft.Maui.ApplicationModel.Platform.CurrentActivity is { } a) PhoneLock.Release(a); }));
+#endif
         layout.Add(new Label { Text = $"Data folder: {host.DataFolder}", FontSize = 12 });
 
         layout.Add(Button("Start a fresh world", FreshWorld));
@@ -355,7 +367,7 @@ public sealed class ParentPage : ContentPage
                 : $"{tag}: {voice.Name} is not downloaded, so {unrecorded.Count} unrecorded words and numbers are silent or left to Windows";
         });
         _voiceStatus.Text = (first is null ? "" : first + "\n") + "Piper voices: " + string.Join("    ", lines);
-        _voiceDownload.IsVisible = !host.Piper.HasProgram || host.Voices.Any(v => !host.Piper.Has(v));
+        _voiceDownload.IsVisible = !Phone && (!host.Piper.HasProgram || host.Voices.Any(v => !host.Piper.Has(v)));
     }
 
     /// <summary>Downloads the Piper program and the voices that are missing with a running line of progress, then
@@ -521,7 +533,7 @@ public sealed class ParentPage : ContentPage
         _lockStatus.Text = winL.Active ? "Win+L: turned off while Keypuncher runs, put back when it quits."
             : winL.NeedsPermission ? "Win+L: NOT turned off. Windows does not let this account change the setting, so the child can lock the computer. The button below asks for an administrator's permission once (the usual Windows prompt); after that Keypuncher turns Win+L off and back on by itself."
             : "Win+L: left as it was (already off, or this computer does not allow changing it; see keypuncher.log).";
-        _lockButton.IsVisible = winL.NeedsPermission;
+        _lockButton.IsVisible = !Phone && winL.NeedsPermission;
     }
 
     private async void AskToTurnOffLock()
@@ -630,8 +642,29 @@ public sealed class ParentPage : ContentPage
     private static Label Heading(string text) =>
         new() { Text = text, FontSize = 22, FontAttributes = FontAttributes.Bold, Margin = new Thickness(0, 16, 0, 0) };
 
-    private static HorizontalStackLayout Row(string label, View control) =>
-        new() { Spacing = 16, Children = { new Label { Text = label, WidthRequest = 220, VerticalOptions = LayoutOptions.Center }, control } };
+    /// <summary>The phone build: a narrow screen (about 640 points across), no keyboard, camera, Piper or Windows.</summary>
+    private static bool Phone => OperatingSystem.IsAndroid();
+
+    /// <summary>A label and its control side by side, or on the phone the label above the control.</summary>
+    private static Layout Row(string label, View control) => Phone
+        ? new VerticalStackLayout { Spacing = 4, Children = { new Label { Text = label, FontAttributes = FontAttributes.Bold }, control } }
+        : new HorizontalStackLayout { Spacing = 16, Children = { new Label { Text = label, WidthRequest = 220, VerticalOptions = LayoutOptions.Center }, control } };
+
+    /// <summary>Buttons side by side, or on the phone one under the other.</summary>
+    private static Layout Across(params View[] views)
+    {
+        Layout row = Phone ? new VerticalStackLayout { Spacing = 10 } : new HorizontalStackLayout { Spacing = 12 };
+        foreach (var v in views) row.Add(v);
+        return row;
+    }
+
+    /// <summary>A view only the computer's toy uses (camera, Piper, Windows' own keys, fetching and cutting out
+    /// pictures); hidden on the phone, where it could do nothing.</summary>
+    private static T OnComputer<T>(T view) where T : View
+    {
+        if (Phone) view.IsVisible = false;
+        return view;
+    }
 
     private static Button Button(string text, Action action)
     {

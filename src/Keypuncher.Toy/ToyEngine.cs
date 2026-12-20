@@ -55,6 +55,21 @@ public sealed class ToyEngine
     /// <summary>Where the pop lands, in Hz, from the left of the screen to the right.</summary>
     private const double PopLow = 140, PopHigh = 200;
     private const double PopSweepSeconds = 0.12;
+    /// <summary>The screen is cut into a grid of spots, each with its own families, as the keys are on a keyboard.</summary>
+    public const int TouchColumns = 6, TouchRows = 4;
+    /// <summary>The lowest a creature made under a finger goes (0..1 down the screen), so it stays on the screen.</summary>
+    private const double LowestCreatureAtFinger = 0.85;
+    /// <summary>Things made by keys stay above the hills' top edge; plants grow between these heights.</summary>
+    private const double LowestCreature = 0.7, HighestPlant = 0.74, LowestPlant = 0.96;
+    /// <summary>A tapped thing says its name at most this often, so a child tapping one thing over and over hears it
+    /// now and then rather than all the time.</summary>
+    public const double TapNameGap = 4;
+    /// <summary>Taps on other things of the same kind this soon after the last count on: "kýr", "tveir", "þrír".</summary>
+    public const double TapCountSeconds = 4;
+    /// <summary>The fingers of one hand that make a slap: from this one on, a hand gets a burst as well.</summary>
+    public const int SlapFingers = 3;
+    /// <summary>A trail point: a small sparkle that fades, and no sound; the finger's first touch already sounded.</summary>
+    private const double TrailScale = 0.4, TrailSeconds = 1.2;
 
     private readonly World _world;
     private readonly Mixer _mixer;
@@ -63,6 +78,13 @@ public sealed class ToyEngine
     private readonly Random _callRandom;
     private readonly Func<DateTime>? _clock;
     private readonly MashGrouper _mash = new();
+    private readonly TouchGrouper _touches = new();
+    /// <summary>Taps so far on each spot of the touch grid; a spot with more than one family takes them in turn.</summary>
+    private readonly int[] _spotTaps = new int[TouchColumns * TouchRows];
+    /// <summary>The kind of thing last tapped, the things of it tapped so far, and when, for counting them aloud.</summary>
+    private (string Slug, HashSet<long> Things, double At)? _tapCount;
+    /// <summary>When each kind of thing (by slug) last said its name for a tap.</summary>
+    private readonly Dictionary<string, double> _tapNamedAt = [];
     private readonly DeadKeyComposer _composer = new();
     private readonly List<(double At, Action Do)> _scheduled = [];
     private (double At, Action Do)? _pendingWord;
@@ -109,6 +131,9 @@ public sealed class ToyEngine
     }
 
     public World World => _world;
+    /// <summary>The screen's width over its height; set by the page from its size. Touches and spacing use it to measure
+    /// in short sides, so a thing is the same size to a finger on a phone and on a wide monitor.</summary>
+    public double Aspect { get; set; } = 16.0 / 9.0;
     public GrownUpGate Gate { get; }
     /// <summary>The grown-up exit for a touch screen; fed by <see cref="OnFingerDown"/> and its siblings.</summary>
     public TouchGate TouchGate { get; }
@@ -229,25 +254,44 @@ public sealed class ToyEngine
         }
     }
 
-    /// <summary>A finger landed at 0..1 coordinates on a screen this wide over high, with this many fingers now down:
-    /// the touch exit sees it first, then it plays like any tap.</summary>
-    public void OnFingerDown(long id, double x, double y, double aspect, int fingers)
+    /// <summary>A finger landed at 0..1 coordinates on a screen this wide over high. The touch exit sees it first; then
+    /// <see cref="TouchGrouper"/> says whether it starts a touch of its own or is one more finger of a hand already
+    /// answered, which only adds a burst once the hand is a slap.</summary>
+    public void OnFingerDown(long id, double x, double y, double aspect)
     {
+        Aspect = aspect;
+        (x, y) = (ClampToScreen(x), ClampToScreen(y));
         if (TouchGate.FingerDown(id, x, y, aspect, _world.Time))
         {
             GrownUpRequested?.Invoke();
             return;
         }
-        OnTouch(x, y, fingers);
+        var down = _touches.Down(id, x, y, aspect, _world.Time);
+        if (down.Kind == TouchKind.Joined) JoinHand(x, y, down.Fingers);
+        else OnTouch(x, y, 1, soft: down.Kind == TouchKind.Repeat);
     }
 
-    public void OnFingerMove(long id, double x, double y, double aspect) => TouchGate.FingerMove(id, x, y, aspect, _world.Time);
-
-    public void OnFingerUp(long id) => TouchGate.FingerUp(id, _world.Time);
-
-    /// <summary>A tap or press on the screen at 0..1 coordinates.</summary>
-    public void OnTouch(double x, double y, int fingers)
+    /// <summary>A finger moved: the touch exit follows it, and a stroke leaves a trail of sparkles behind it.</summary>
+    public void OnFingerMove(long id, double x, double y, double aspect)
     {
+        (x, y) = (ClampToScreen(x), ClampToScreen(y));
+        TouchGate.FingerMove(id, x, y, aspect, _world.Time);
+        if (_touches.Move(id, x, y, aspect) is { } point) Trail(point.X, point.Y);
+    }
+
+    public void OnFingerUp(long id)
+    {
+        TouchGate.FingerUp(id, _world.Time);
+        _touches.Up(id);
+    }
+
+    /// <summary>A touch at 0..1 coordinates: <paramref name="fingers"/> of one hand, and <paramref name="soft"/> when it
+    /// came hard on the heels of the last touch. On a thing already there it acts on that thing: a pop, its name, and
+    /// counting when the child goes from one to another of the same kind. On empty screen it makes its spot's thing
+    /// under the finger. Three fingers or more make a burst too.</summary>
+    public void OnTouch(double x, double y, int fingers, bool soft = false)
+    {
+        (x, y) = (ClampToScreen(x), ClampToScreen(y));
         WakeAfterRest();
         _lastInput = _world.Time;
         if (IsAsleep)
@@ -256,25 +300,121 @@ public sealed class ToyEngine
             return;
         }
         CancelCounting();
-        var woken = _world.Touch(x, y, 0.08);
-        // The screen is cut into a grid of 6 by 4 spots, each with its own family, as the keys are on a keyboard.
-        var spot = (uint)((int)(x * 6) + (6 * (int)(y * 4)));
-        _world.Families.Use(spot);
-        var recipe = _world.Families.For(spot);
-        if (fingers >= 3)
+        var hit = _world.Touch(x, y, Aspect);
+        if (fingers >= SlapFingers)
         {
             _pendingCall = null;
             // A whole hand makes what its spot makes. A touch has no key, so before this every one made the first
             // family's thing: on the phone on 2026-12-20, 80% of a child's touches were three fingers or more, and
             // half of all things made were puffbirds.
-            Mash(new InputEvent(DateTimeOffset.Now, 0, null, x, y, fingers), recipe);
+            Mash(new InputEvent(DateTimeOffset.Now, 0, null, x, y, fingers), SpotFamily(x, y));
             return;
         }
-        if (woken > 0) Pop(x);
-        var made = SpawnOrWake(recipe, x, y, 1, DateTimeOffset.Now);
-        PlayNote(recipe.Voice, Notes.Degree("pentatonic", LowestKeyMidi, (int)(x * 13)), 0.7, x);
-        MaybeCall(recipe, x, CallChance);
+        if (hit is not null)
+        {
+            TapThing(hit, x, soft);
+            return;
+        }
+        var recipe = SpotFamily(x, y);
+        var made = SpawnOrWake(recipe, x, y, soft ? 0.7 : 1, DateTimeOffset.Now, atFinger: true);
+        PlayNote(recipe.Voice, Notes.Degree("pentatonic", LowestKeyMidi, (int)(x * 13)), soft ? 0.45 : 0.7, x);
+        if (!soft) MaybeCall(recipe, x, CallChance);
         if (made is not null) ScheduleThingWord(made);
+    }
+
+    /// <summary>One more finger of a hand already answered: it counts as play, and the finger that makes the hand a slap
+    /// adds a burst and a chord, but no second thing.</summary>
+    private void JoinHand(double x, double y, int fingers)
+    {
+        _lastInput = _world.Time;
+        if (IsAsleep || fingers != SlapFingers) return;
+        _pendingCall = null;
+        Mash(new InputEvent(DateTimeOffset.Now, 0, null, x, y, fingers), spawn: false);
+    }
+
+    /// <summary>A point on a stroke: a small sparkle that fades, and no sound.</summary>
+    private void Trail(double x, double y)
+    {
+        _lastInput = _world.Time;
+        if (IsAsleep) return;
+        SpawnEffect(BuiltInRecipes.Sparkle, x, y, TrailScale, TrailSeconds);
+    }
+
+    /// <summary>Just inside the screen, so a touch on its very edge belongs to the last spot of the grid.</summary>
+    private static double ClampToScreen(double v) => Math.Clamp(v, 0, 0.9999);
+
+    /// <summary>The family a tap on empty screen makes. The screen is a grid of <see cref="TouchColumns"/> by
+    /// <see cref="TouchRows"/> spots; the palette has more families than spots, so a spot with two takes them in turn,
+    /// and every family, the dinosaurs and sea animals too, can be made by touch.</summary>
+    private Recipe SpotFamily(double x, double y)
+    {
+        const int spots = TouchColumns * TouchRows;
+        var spot = Math.Min((int)(x * TouchColumns), TouchColumns - 1) + (TouchColumns * Math.Min((int)(y * TouchRows), TouchRows - 1));
+        var choices = Math.Max(1, (_world.Families.Count - spot + spots - 1) / spots);
+        var slot = (uint)(spot + (spots * (_spotTaps[spot]++ % choices)));
+        _world.Families.Use(slot);
+        return _world.Families.For(slot);
+    }
+
+    /// <summary>A tap on a thing already there: it pops, and says its name (at most every <see cref="TapNameGap"/>);
+    /// going on to other things of the same kind counts them aloud, up to the calm level's count. Specific touches are
+    /// what helped 24 to 30 month olds learn words in studies; touching anywhere did not.</summary>
+    private void TapThing(Entity thing, double x, bool soft)
+    {
+        Pop(x, soft);
+        if (thing.Recipe is not { } recipe) return;
+        var slug = Slugs.For(recipe.Name);
+        var now = _world.Time;
+        if (_tapCount is { } count && count.Slug == slug && now - count.At <= TapCountSeconds)
+        {
+            if (!count.Things.Contains(thing.Id))
+            {
+                _tapCount = count with { At = now };
+                if (count.Things.Count < Math.Min(_settings.Limits.CountUpTo, 9))
+                {
+                    count.Things.Add(thing.Id);
+                    if (KeyMeanings.For(SessionLanguage, count.Things.Count.ToString()) is { Clip: { } clip } said)
+                    {
+                        CancelWord();
+                        _pendingCall = null;
+                        ShowGlyph(said.Display, x);
+                        Say(clip, said.FallbackText, x);
+                    }
+                }
+                return;
+            }
+        }
+        else _tapCount = (slug, [thing.Id], now);
+        if (!NameOnTap(thing, recipe, slug) && !soft) MaybeCall(recipe, x, CallChance);
+    }
+
+    /// <summary>Shows and says a tapped thing's name, unless it said it less than <see cref="TapNameGap"/> ago, speech
+    /// is playing, or it has none: a starter thing's word (or the grown-ups' word for it), or the grown-ups' word for a
+    /// real thing while <see cref="ToySettings.SayThingWords"/> is on. Returns whether it named it.</summary>
+    private bool NameOnTap(Entity thing, Recipe recipe, string slug)
+    {
+        var language = SessionLanguage;
+        if (TapWord(slug, language) is not { } word) return false;
+        if (_tapNamedAt.TryGetValue(slug, out var at) && _world.Time - at < TapNameGap) return false;
+        if (_mixer.SpeechPlaying || _pendingWord is not null || _unsaidWord is not null) return false;
+        _tapNamedAt[slug] = _world.Time;
+        _pendingCall = null;
+        _named.Add(slug);
+        var spot = Math.Clamp(thing.X, 0.15, 0.85);
+        ShowWord(word, spot, thing.Y);
+        SayWord(ClipCatalog.ThingClip(language, slug), word, spot);
+        MaybeCall(recipe, spot, CallChance);
+        return true;
+    }
+
+    private string? TapWord(string slug, string language)
+    {
+        var words = ThingWords(language);
+        var byHand = words.TryGetValue(slug, out var w) && !string.IsNullOrWhiteSpace(w) ? w : null;
+        if (!BuiltInRecipes.Concepts.ContainsKey(slug)) return _settings.SayThingWords ? byHand : null;
+        if (byHand is not null) return byHand;
+        var own = StarterConcepts.All.FirstOrDefault(c => c.Id == slug)?.WordIn(language);
+        return string.IsNullOrWhiteSpace(own) ? null : own;
     }
 
     /// <summary>The longest step <see cref="Update"/> is given, so nothing jumps.</summary>
@@ -347,7 +487,13 @@ public sealed class ToyEngine
     }
 
     /// <summary>Clears key state after the window loses focus (key-ups went elsewhere).</summary>
-    public void ResetInput() => _mash.Reset();
+    public void ResetInput()
+    {
+        _mash.Reset();
+        // Lifts can go to a page that is gone; a finger the toy still thinks is down would stop the touch exit opening.
+        _touches.Reset();
+        TouchGate.Reset();
+    }
 
     /// <summary>Puts one of <paramref name="recipe"/> on screen, unprompted, with a little burst: for a thing the
     /// director has just chosen, so the child sees it as soon as it is chosen and not only when its key is next
@@ -563,7 +709,7 @@ public sealed class ToyEngine
 
     /// <summary>One soft burst and one chord; a burst too soon after the last gets a single note instead. The thing
     /// made is <paramref name="family"/>'s, or for keys, the family of the key pressed.</summary>
-    private void Mash(InputEvent ev, Recipe? family = null)
+    private void Mash(InputEvent ev, Recipe? family = null, bool spawn = true)
     {
         var root = Notes.Degree("pentatonic", LowestKeyMidi, (int)(ev.X * 10));
         if (_world.Time - _lastBurst < MinBurstGap)
@@ -576,16 +722,16 @@ public sealed class ToyEngine
         SpawnEffect(BuiltInRecipes.Burst, ev.X, ev.Y, size, 1.4);
         foreach (var step in new[] { 0, 2, 4 })
             PlayNote(BuiltInRecipes.Burst.Voice, Notes.Degree("pentatonic", root, step), 0.5, ev.X);
-        SpawnOrWake(family ?? FamilyOf(ev.ScanCode), ev.X, ev.Y, 1.2, ev.Timestamp);
+        if (spawn) SpawnOrWake(family ?? FamilyOf(ev.ScanCode), ev.X, ev.Y, 1.2, ev.Timestamp, atFinger: family is not null);
     }
 
     /// <summary>A tap on something already on screen pops as well as waking it: a sine falling six-fold in 120 ms
     /// (four-fold and softer for babies, whose calls are gentle too), pitched a little higher to the right.</summary>
-    private void Pop(double x)
+    private void Pop(double x, bool soft = false)
     {
         var gentle = _settings.Limits.GentleCalls;
         var frequency = PopLow + ((PopHigh - PopLow) * Math.Clamp(x, 0, 1));
-        _mixer.Note(frequency, PopVoice, gentle ? 0.35 : 0.5, (x * 2) - 1, sweepFrom: gentle ? 4 : 6, sweepSeconds: PopSweepSeconds);
+        _mixer.Note(frequency, PopVoice, (gentle ? 0.35 : 0.5) * (soft ? 0.6 : 1), (x * 2) - 1, sweepFrom: gentle ? 4 : 6, sweepSeconds: PopSweepSeconds);
         Popped?.Invoke(x);
     }
 
@@ -597,15 +743,15 @@ public sealed class ToyEngine
     /// up (one of the same family if there is one close by), or, with nothing close, a small sparkle shows there.
     /// Either way every press gets a visible answer where the key is, without adding to the crowd.</summary>
     /// <returns>The new thing, or null when none was made.</returns>
-    private Entity? SpawnOrWake(Recipe recipe, double x, double y, double scale, DateTimeOffset at)
+    private Entity? SpawnOrWake(Recipe recipe, double x, double y, double scale, DateTimeOffset at, bool atFinger = false)
     {
         if (_limiter.TryTake(at))
         {
-            var thing = SpawnThing(recipe, x, y, scale);
+            var thing = SpawnThing(recipe, x, y, scale, atFinger);
             if (_world.Families.RestyledSlot(recipe) is { } slot) RestyledShown?.Invoke(slot, recipe);
             return thing;
         }
-        var placeY = PlaceY(recipe, y);
+        var placeY = PlaceY(recipe, y, atFinger, scale);
         if (_world.Nearest(x, placeY, WakeRadius, recipe) is { } existing) _world.Wake(existing);
         else SpawnEffect(BuiltInRecipes.Sparkle, x, placeY, 0.6, 1.0);
         return null;
@@ -613,9 +759,18 @@ public sealed class ToyEngine
 
     /// <summary>The height a thing of <paramref name="recipe"/> made at key height <paramref name="y"/> is placed at,
     /// before its jitter: plants grow from the ground, creatures stay at the key's height, kept clear of the hills'
-    /// top edge.</summary>
-    private static double PlaceY(Recipe recipe, double y) =>
-        recipe.Kind == RecipeKind.Plant ? 0.74 + (y * 0.2) : Math.Clamp(0.1 + (y * 0.6), 0.08, 0.7);
+    /// top edge. <paramref name="atFinger"/>: made by a finger, so it comes up under the finger, as a finger expects
+    /// (keys map their rows onto the screen loosely): a creature right there, a plant with its head as near the finger
+    /// as its roots in the ground allow.</summary>
+    private double PlaceY(Recipe recipe, double y, bool atFinger = false, double scale = 1)
+    {
+        if (!atFinger)
+            return recipe.Kind == RecipeKind.Plant ? HighestPlant + (y * 0.2) : Math.Clamp(0.1 + (y * 0.6), 0.08, LowestCreature);
+        if (recipe.Kind != RecipeKind.Plant) return Math.Clamp(y, 0.08, LowestCreatureAtFinger);
+        // The head is drawn one to 1.6 radii above where the plant meets the ground (ThingSize.DistanceToBody).
+        var head = 1.3 * ThingSize.BodyRadius(recipe, scale, _world.Style) * ThingSize.ShortSide(Aspect).Y;
+        return Math.Clamp(y + head, HighestPlant, LowestPlant);
+    }
 
     private static SpawnLimiter LimiterFor(CalmLimits limits) =>
         new(limits.NewThingsPerSecond, burst: limits.NewThingsPerSecond < 1 ? 1 : 2 * limits.NewThingsPerSecond);
@@ -633,15 +788,15 @@ public sealed class ToyEngine
             _mixer.Speak(samples, (x * 2) - 1);
     }
 
-    private Entity SpawnThing(Recipe recipe, double x, double y, double scale)
+    private Entity SpawnThing(Recipe recipe, double x, double y, double scale, bool atFinger = false)
     {
         // Plants grow from the ground; creatures stay where the key is, kept clear of the hills' top edge.
-        var jitter = (_random.NextDouble() - 0.5) * 0.04;
+        var jitter = (_random.NextDouble() - 0.5) * (atFinger ? 0.02 : 0.04);
         var placeY = recipe.Kind == RecipeKind.Plant
-            ? PlaceY(recipe, y) + (jitter * 0.5)
-            : Math.Clamp(PlaceY(recipe, y) + jitter, 0.08, 0.7);
+            ? PlaceY(recipe, y, atFinger, scale) + (jitter * 0.5)
+            : Math.Clamp(PlaceY(recipe, y, atFinger, scale) + jitter, 0.08, atFinger ? LowestCreatureAtFinger : LowestCreature);
         var placeX = Math.Clamp(x + jitter, 0.03, 0.97);
-        if (recipe.Kind != RecipeKind.Effect) (placeX, placeY) = FreeSpot(placeX, placeY, recipe.Kind == RecipeKind.Plant);
+        if (recipe.Kind != RecipeKind.Effect) (placeX, placeY) = FreeSpot(placeX, placeY, recipe.Kind == RecipeKind.Plant, atFinger);
         return _world.Add(new Entity
         {
             Id = _world.NextId(), Role = recipe.Kind == RecipeKind.Effect ? EntityRole.Effect : EntityRole.Thing,
@@ -651,24 +806,23 @@ public sealed class ToyEngine
         });
     }
 
-    /// <summary>How close, in screen heights, two things' middles may come before the new one is moved aside.</summary>
+    /// <summary>How close, in short sides of the screen, two things' middles may come before the new one is moved aside.</summary>
     public const double ClearRadius = 0.16;
-    /// <summary>The screen's width over its height, for distances: the toy runs full screen on 16:9 displays.</summary>
-    private const double Aspect = 16.0 / 9.0;
 
     /// <summary>A spot near (<paramref name="x"/>, <paramref name="y"/>) where the new thing does not cover one already
     /// there: the spot itself when it is clear, else the nearest clear one, up or down first (the key's column is
     /// where it belongs), then a little to the side. When nothing near is clear, the spot farthest from the others.
     /// In run 16 (2026-11-22) a dog landed on a bean and a sheep on an apple, because every thing came up exactly
-    /// at its key.</summary>
-    private (double X, double Y) FreeSpot(double x, double y, bool plant)
+    /// at its key. A thing made by a finger moves only a little, so it stays under the finger.</summary>
+    private (double X, double Y) FreeSpot(double x, double y, bool plant, bool atFinger = false)
     {
         var others = _world.Live.Where(e => e.Role == EntityRole.Thing && e.IsPersistent && !e.IsRetiring).ToList();
         if (others.Count == 0) return (x, y);
-        double Nearest(double cx, double cy) => others.Min(e => Math.Sqrt(Math.Pow((e.X - cx) * Aspect, 2) + Math.Pow(e.Y - cy, 2)));
-        var (low, high) = plant ? (0.72, 0.96) : (0.08, 0.7);
-        double[] ups = plant ? [0, -0.06, 0.06] : [0, -0.1, 0.1, -0.2, 0.2];
-        double[] sides = [0, -0.06, 0.06, -0.12, 0.12];
+        var (sx, sy) = ThingSize.ShortSide(Aspect);
+        double Nearest(double cx, double cy) => others.Min(e => Math.Sqrt(Math.Pow((e.X - cx) / sx, 2) + Math.Pow((e.Y - cy) / sy, 2)));
+        var (low, high) = plant ? (0.72, LowestPlant) : (0.08, atFinger ? LowestCreatureAtFinger : LowestCreature);
+        double[] ups = atFinger ? (plant ? [0, -0.03, 0.03] : [0, -0.05, 0.05]) : plant ? [0, -0.06, 0.06] : [0, -0.1, 0.1, -0.2, 0.2];
+        double[] sides = atFinger ? [0, -0.04, 0.04] : [0, -0.06, 0.06, -0.12, 0.12];
         var best = (X: x, Y: y);
         var bestRoom = Nearest(x, y);
         if (bestRoom >= ClearRadius) return best;

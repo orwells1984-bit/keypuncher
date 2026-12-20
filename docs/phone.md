@@ -1,7 +1,7 @@
 # Keypuncher on an Android phone
 
-The phone build is a touch-only toy. It is made for a CAT S60 running Android 6.0, and should work on any phone with
-Android 6.0 or later. The phone has no model of its own: it asks Ollama on the family computer, over the home Wi-Fi,
+The phone build is a touch-only toy. It is made for the family's CAT S61 (Android 9, 1080x1920), and should work on
+any phone with Android 6.0 or later. It plays in landscape, like the computer's screen. The phone has no model of its own: it asks Ollama on the family computer, over the home Wi-Fi,
 the same questions the computer's toy asks. It plays with the pictures, recordings and spoken words copied over from
 the computer.
 
@@ -9,8 +9,8 @@ the computer.
 
 ## What the phone leaves out
 
-- **Keys.** No keyboard hook and no Win+L, Game Bar, Xbox or Sticky Keys guards. Android's screen pinning keeps the
-  child in the toy instead (see below).
+- **Keys.** No keyboard hook and no Win+L, Game Bar, Xbox or Sticky Keys guards. Android's lock task mode (or screen
+  pinning) keeps the child in the toy instead (see below), and the volume keys do nothing during play.
 - **New pictures.** The phone does not fetch, cut out, check or draw pictures. A thing with no picture copied over
   keeps its drawn shape.
 - **Recording.** No webcam or microphone. Record words on the computer and copy the `recordings` folder over.
@@ -72,11 +72,39 @@ address. Leave out `videos`, `camera`, `models` and the logs. Copy the folders a
 Android 6 sometimes does not show files the app wrote itself, such as the log, over USB until the phone restarts.
 Files copied to the phone are not affected.
 
+## Keeping the child in the toy
+
+There are two ways, and the grown-ups' page says which one is on.
+
+- **Screen pinning** needs nothing set up, but a child can leave it: holding Back and Overview together unpins.
+  Turn on Settings > Security > Screen pinning. At each start Android asks whether to pin the screen: say yes.
+- **Lock task mode**, as the phone's device owner, cannot be left without the grown-ups' page. There is no Home,
+  Overview, notification shade or status bar while the toy runs, and no question at start. The power button's menu
+  still works, so a grown-up can always turn the phone off.
+
+To make the toy the device owner (once):
+
+1. The phone must have no accounts on it (Settings > Accounts: remove the Google account, or start from a factory
+   reset and skip signing in). Android refuses a device owner on a phone with accounts.
+2. Install the toy (above), then over USB run:
+
+   ```powershell
+   adb shell dpm set-device-owner is.keypuncher.toy/.KeypuncherAdmin
+   ```
+
+   It answers "Success: Device owner set to package is.keypuncher.toy".
+3. Start the toy. It locks at once.
+
+To give the phone back, open the grown-ups' page and press "Give the phone back". The toy stops being the device
+owner and can then be uninstalled like any app. Uninstalling it while it is still the owner is refused by Android.
+If the grown-ups' page ever cannot be reached, `adb shell am force-stop is.keypuncher.toy` closes the toy; a factory
+reset is the last resort.
+
 ## First start
 
-1. Turn on Settings > Security > Screen pinning on the phone.
-2. Start Keypuncher. Android asks whether to pin the screen. Say yes. To unpin, hold Back and Overview together.
-3. Open the grown-ups' page: hold one finger in each of two opposite corners until six shapes appear, then tap the
+1. Set up screen pinning or lock task mode (above).
+2. Start Keypuncher.
+3. Open the grown-ups' page: hold one finger in each of two opposite corners, with no other finger on the screen, until six shapes appear, then tap the
    four named shapes in order. Type the computer's address under
    Models > "Ollama's address", go back to play, then quit and start the toy again so it uses the address.
 4. If the models page says Ollama cannot be reached, check that the computer is on and that both steps above were done.
