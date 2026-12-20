@@ -49,6 +49,12 @@
     <ProjectReference Include="..\Keypuncher.Pictures\Keypuncher.Pictures.csproj" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(KeypuncherAndroid)' == 'true'">
+    <!-- The phone cuts nothing out (its pictures come from the computer), and ONNX Runtime's Android library needs
+         Android 7, so its native part is left out of the phone's app; the managed part stays for the code to compile. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" ExcludeAssets="all" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(KeypuncherAndroid)' != 'true'">
     <ProjectReference Include="..\Keypuncher.Platform.Windows\Keypuncher.Platform.Windows.csproj" />
   </ItemGroup>

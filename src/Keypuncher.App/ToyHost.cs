@@ -184,7 +184,8 @@ public sealed class ToyHost : IDisposable
         Words = new WordBook(PictureFolder.Cards);
         Engine.ThingWords = Words.In;
         Models = new ModelStore(DataFolder);
-        _cutOuts = [new OnnxCutOut(OnnxCutOut.ISNet, Models.Folder), new OnnxCutOut(OnnxCutOut.BiRefNetLite, Models.Folder)];
+        // None on the phone: it has no ONNX Runtime (see the project file) and its pictures come cut out from the computer.
+        _cutOuts = MakesPictures ? [new OnnxCutOut(OnnxCutOut.ISNet, Models.Folder), new OnnxCutOut(OnnxCutOut.BiRefNetLite, Models.Folder)] : [];
         CutOut = new CutOutChain(_cutOuts);
         var fetcher = new PhotoFetcher(PictureFolder, new ToyNameFinder(new WikimediaPhotoFinder(PictureHttp.NewClient())), CutOut, note: NotePicture);
         PictureJobs = new PictureJobs(PictureFolder, fetcher, enabled: () => MakesPictures && Engine.Settings.Pictures, note: NotePicture);
