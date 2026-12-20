@@ -257,16 +257,20 @@ public sealed class ToyEngine
         }
         CancelCounting();
         var woken = _world.Touch(x, y, 0.08);
-        if (fingers >= 3)
-        {
-            _pendingCall = null;
-            Mash(new InputEvent(DateTimeOffset.Now, 0, null, x, y, fingers));
-            return;
-        }
-        if (woken > 0) Pop(x);
+        // The screen is cut into a grid of 6 by 4 spots, each with its own family, as the keys are on a keyboard.
         var spot = (uint)((int)(x * 6) + (6 * (int)(y * 4)));
         _world.Families.Use(spot);
         var recipe = _world.Families.For(spot);
+        if (fingers >= 3)
+        {
+            _pendingCall = null;
+            // A whole hand makes what its spot makes. A touch has no key, so before this every one made the first
+            // family's thing: on the phone on 2026-12-20, 80% of a child's touches were three fingers or more, and
+            // half of all things made were puffbirds.
+            Mash(new InputEvent(DateTimeOffset.Now, 0, null, x, y, fingers), recipe);
+            return;
+        }
+        if (woken > 0) Pop(x);
         var made = SpawnOrWake(recipe, x, y, 1, DateTimeOffset.Now);
         PlayNote(recipe.Voice, Notes.Degree("pentatonic", LowestKeyMidi, (int)(x * 13)), 0.7, x);
         MaybeCall(recipe, x, CallChance);
@@ -557,8 +561,9 @@ public sealed class ToyEngine
         return pool;
     }
 
-    /// <summary>One soft burst and one chord; a burst too soon after the last gets a single note instead.</summary>
-    private void Mash(InputEvent ev)
+    /// <summary>One soft burst and one chord; a burst too soon after the last gets a single note instead. The thing
+    /// made is <paramref name="family"/>'s, or for keys, the family of the key pressed.</summary>
+    private void Mash(InputEvent ev, Recipe? family = null)
     {
         var root = Notes.Degree("pentatonic", LowestKeyMidi, (int)(ev.X * 10));
         if (_world.Time - _lastBurst < MinBurstGap)
@@ -571,7 +576,7 @@ public sealed class ToyEngine
         SpawnEffect(BuiltInRecipes.Burst, ev.X, ev.Y, size, 1.4);
         foreach (var step in new[] { 0, 2, 4 })
             PlayNote(BuiltInRecipes.Burst.Voice, Notes.Degree("pentatonic", root, step), 0.5, ev.X);
-        SpawnOrWake(FamilyOf(ev.ScanCode), ev.X, ev.Y, 1.2, ev.Timestamp);
+        SpawnOrWake(family ?? FamilyOf(ev.ScanCode), ev.X, ev.Y, 1.2, ev.Timestamp);
     }
 
     /// <summary>A tap on something already on screen pops as well as waking it: a sine falling six-fold in 120 ms
