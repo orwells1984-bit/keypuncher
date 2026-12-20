@@ -198,7 +198,7 @@ public sealed class ParentPage : ContentPage
         {
             Text = owner
                 ? "The toy is this phone's device owner, so play is locked: no Home, Overview or notifications, and the only way out is this page. The power button's menu still works. \"Give the phone back\" ends the lock for good, so the toy can be uninstalled."
-                : "Play is kept on screen with Android's screen pinning, which holding Back and Overview together leaves. For a lock a child cannot leave, make the toy the phone's device owner (docs/phone.md: it needs a phone with no accounts on it).",
+                : "Play is kept on screen with Android's screen pinning, which holding Back and Home together leaves (Back and Overview on some phones). For a lock a child cannot leave, make the toy the phone's device owner (docs/phone.md: it needs a phone with no accounts on it).",
         });
         if (owner) layout.Add(Button("Give the phone back (stop being its device owner)", () => { if (Microsoft.Maui.ApplicationModel.Platform.CurrentActivity is { } a) PhoneLock.Release(a); }));
 #endif
