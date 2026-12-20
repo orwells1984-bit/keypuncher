@@ -120,6 +120,8 @@ public static partial class Vram
     /// <summary>Free memory in MiB, or null when nvidia-smi is not there or says nothing useful.</summary>
     public static int? FreeMiB()
     {
+        // A phone runs no programs like nvidia-smi, and the card it uses is in the computer it asks over Wi-Fi.
+        if (OperatingSystem.IsAndroid()) return null;
         try
         {
             using var process = Process.Start(new ProcessStartInfo("nvidia-smi", "--query-gpu=memory.free --format=csv,noheader,nounits")
@@ -131,7 +133,7 @@ public static partial class Vram
             if (!process.WaitForExit(10_000)) { process.Kill(); return null; }
             return Parse(output);
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or PlatformNotSupportedException)
         {
             Log.Debug("gpu", "nvidia-smi could not be asked for the card's free memory", e);
             return null;

@@ -3,7 +3,11 @@ using Keypuncher.Core;
 using Keypuncher.Director;
 using Keypuncher.Language;
 using Keypuncher.Pictures;
+#if WINDOWS
 using Keypuncher.Platform.Windows;
+#else
+using Keypuncher.App.Phone;
+#endif
 using Keypuncher.Rendering;
 using SkiaSharp;
 

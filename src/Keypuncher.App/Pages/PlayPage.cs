@@ -1,6 +1,10 @@
 using System.Diagnostics;
 using Keypuncher.Core;
+#if WINDOWS
 using Keypuncher.Platform.Windows;
+#else
+using Keypuncher.App.Phone;
+#endif
 using Keypuncher.Rendering;
 using Keypuncher.Storage;
 using SkiaSharp;

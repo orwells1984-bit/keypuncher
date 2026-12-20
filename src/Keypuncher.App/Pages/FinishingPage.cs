@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using Keypuncher.Core;
+#if WINDOWS
 using Microsoft.UI.Windowing;
+#endif
 
 namespace Keypuncher.App.Pages;
 
@@ -72,7 +74,7 @@ public sealed class FinishingPage : ContentPage
             // Closing gives the Sticky Keys shortcuts and the system shortcuts back to Windows, so it waits for a child still at the keyboard
             // to stop: on 2026-11-26 the window closed by itself 70 s after Quit and the keyboard was dead until a
             // restart. "Close now" does not wait.
-            if (_work is not null && Platform.Windows.HeldKeys.SinceLastInput() is { } still && still < QuietBeforeClosing)
+            if (_work is not null && SinceLastInput() is { } still && still < QuietBeforeClosing)
             {
                 if (!_waitingForQuiet) Log.Info("app", "the pictures are done; waiting for the keyboard and mouse to be still before closing");
                 _waitingForQuiet = true;
@@ -100,6 +102,7 @@ public sealed class FinishingPage : ContentPage
     /// If Windows refuses, the page stays full screen and works the same.</summary>
     private static void ShrinkWindow()
     {
+#if WINDOWS
         try
         {
             var handle = ToyHost.WindowHandle;
@@ -116,8 +119,19 @@ public sealed class FinishingPage : ContentPage
         {
             Log.Warn("app", "the window could not be made small after Quit; it stays as it is", e);
         }
+#endif
     }
 
+    /// <summary>How long since the last key or mouse input reached Windows; null where that is not known (the phone).</summary>
+    private static TimeSpan? SinceLastInput() =>
+#if WINDOWS
+        Platform.Windows.HeldKeys.SinceLastInput();
+#else
+        null;
+#endif
+
+#if WINDOWS
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
+#endif
 }
