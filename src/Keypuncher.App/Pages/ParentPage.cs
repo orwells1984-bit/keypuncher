@@ -3,7 +3,11 @@ using Keypuncher.Core;
 using Keypuncher.Inference.Ollama;
 using Keypuncher.Language;
 using Keypuncher.Pictures;
+#if WINDOWS
 using Keypuncher.Platform.Windows;
+#else
+using Keypuncher.App.Phone;
+#endif
 using Keypuncher.Rendering;
 using Keypuncher.Storage;
 using Keypuncher.Toy;
@@ -25,6 +29,7 @@ public sealed class ParentPage : ContentPage
     private readonly Picker _calm, _session;
     private readonly Action<string> _fetchFinished;
     private readonly Picker _directorModel, _checkModel;
+    private readonly Entry _ollamaAddress;
     private readonly List<string> _directorModels = [], _checkModels = [];
     private readonly Label _modelStatus = new() { FontSize = 13 };
     private readonly Button _modelDownload;
@@ -126,7 +131,14 @@ public sealed class ParentPage : ContentPage
         layout.Add(new Label { Text = DirectorSummary(host), FontSize = 13 });
 
         layout.Add(Heading("Models"));
-        layout.Add(new Label { Text = $"The toy's models run on this computer through Ollama at {host.OllamaAddress}. One chooses and checks the real things and places (the toy was tuned with {ToyHost.DefaultModel}); one that can see looks at each new picture ({OllamaVision.DefaultModel}). Any model Ollama has can be chosen here; a change is used from the next request on and is remembered. A bigger model that does not fit on the graphics card answers several times slower." });
+        layout.Add(new Label { Text = $"The toy's models run through Ollama at {host.OllamaAddress}. One chooses and checks the real things and places (the toy was tuned with {ToyHost.DefaultModel}); one that can see looks at each new picture ({OllamaVision.DefaultModel}). Any model Ollama has can be chosen here; a change is used from the next request on and is remembered. A bigger model that does not fit on the graphics card answers several times slower." });
+        _ollamaAddress = new Entry
+        {
+            Text = s.OllamaAddress ?? "", Placeholder = "this computer (localhost:11434)", WidthRequest = 320,
+            Keyboard = Microsoft.Maui.Keyboard.Url, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false,
+        };
+        layout.Add(Row("Ollama's address", _ollamaAddress));
+        layout.Add(new Label { Text = "Leave it empty when Ollama runs on this computer. On the phone, type the family computer's address on the home network, such as 192.168.1.20 (Ollama's port 11434 is added); that computer's Ollama must be set to answer the network (OLLAMA_HOST=0.0.0.0) and its firewall must let port 11434 in. A change is used from the next start of the toy.", FontSize = 13 });
         _directorModel = ChoicePicker([host.DirectorModel], 0);
         _directorModel.SelectedIndexChanged += (_, _) => ModelChosen(_directorModel, _directorModels, host.ChooseDirectorModel);
         layout.Add(Row("Model for real things", _directorModel));
@@ -230,6 +242,7 @@ public sealed class ParentPage : ContentPage
             Camera = ChosenCamera()?.Id ?? s.Camera,
             CameraName = ChosenCamera()?.Name ?? s.CameraName,
             Microphone = ChosenMic(s.Microphone),
+            OllamaAddress = _ollamaAddress.Text is { } typed && !string.IsNullOrWhiteSpace(typed) ? typed.Trim() : null,
         });
         base.OnDisappearing();
     }

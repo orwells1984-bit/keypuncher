@@ -11,7 +11,9 @@ public static class MauiProgram
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<ToyApp>()
-            .UseSkiaSharp()
+            .UseSkiaSharp();
+#if WINDOWS
+        builder
             .ConfigureLifecycleEvents(events => events.AddWindows(w => w.OnWindowCreated(window =>
             {
                 // Borderless full screen: no title bar or taskbar for small hands to find.
@@ -21,6 +23,7 @@ public static class MauiProgram
                 if (Keypuncher.Platform.Windows.EdgeSwipes.TurnOff(ToyHost.WindowHandle))
                     Keypuncher.Core.Log.Info("windows", "touch swipes in from the screen edges turned off over the toy's window while it is full screen");
             })));
+#endif
         return builder.Build();
     }
 }

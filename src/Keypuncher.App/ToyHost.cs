@@ -7,7 +7,11 @@ using Keypuncher.Director;
 using Keypuncher.Inference.Ollama;
 using Keypuncher.Language;
 using Keypuncher.Pictures;
+#if WINDOWS
 using Keypuncher.Platform.Windows;
+#else
+using Keypuncher.App.Phone;
+#endif
 using Keypuncher.Storage;
 using Keypuncher.Toy;
 
@@ -45,11 +49,34 @@ public sealed class ToyHost : IDisposable
     private readonly SdCliSetup? _imageModel;
     private volatile HostMode _mode = HostMode.Play;
 
-    /// <summary>Where the toy keeps its data: KEYPUNCHER_DATA if set, otherwise %LOCALAPPDATA%\Keypuncher.</summary>
+    /// <summary>Where the toy keeps its data: KEYPUNCHER_DATA if set, otherwise %LOCALAPPDATA%\Keypuncher. On the
+    /// phone, the app's own folder in the phone's storage (Android/data/is.keypuncher.toy/files), which a computer sees
+    /// over USB, so the computer's pictures and recordings can be copied in.</summary>
     public static string ResolveDataFolder() =>
+#if ANDROID
+        Android.App.Application.Context.GetExternalFilesDir(null)?.AbsolutePath ?? FileSystem.AppDataDirectory;
+#else
         Environment.GetEnvironmentVariable("KEYPUNCHER_DATA") is { Length: > 0 } custom
             ? custom
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Keypuncher");
+#endif
+
+    /// <summary>Whether this build fetches, cuts out, checks and draws pictures itself. The phone does none of it: it
+    /// plays with the pictures copied over from the computer, and things with none keep their drawn shapes.</summary>
+    public static bool MakesPictures => !OperatingSystem.IsAndroid();
+
+    /// <summary>Where Ollama is: the address a grown-up typed on their page, else OLLAMA_HOST, else this computer.
+    /// The phone has no Ollama of its own, so there it must be the family computer's address.</summary>
+    public static Uri OllamaUri(ToySettings settings)
+    {
+        var host = settings.OllamaAddress is { Length: > 0 } typed ? typed.Trim()
+            : Environment.GetEnvironmentVariable("OLLAMA_HOST") is { Length: > 0 } named ? named
+            : "localhost:11434";
+        if (!host.Contains("://")) host = "http://" + host;
+        // A bare host means Ollama's own port, as the ollama command line takes it.
+        var uri = new Uri(host);
+        return uri.IsDefaultPort && !host.Contains(":" + uri.Port) ? new UriBuilder(uri) { Port = 11434 }.Uri : uri;
+    }
 
     public ToyHost()
     {
@@ -102,9 +129,7 @@ public sealed class ToyHost : IDisposable
         _gameBar = new GameBarGuard();
         Log.Info("windows", _gameBar.Summary);
 
-        var ollama = new Uri(Environment.GetEnvironmentVariable("OLLAMA_HOST") is { Length: > 0 } host
-            ? (host.Contains("://") ? host : "http://" + host)
-            : "http://localhost:11434");
+        var ollama = OllamaUri(settings);
         var model = PreferredDirectorModel(settings);
         var author = new OllamaLanguageModel(ollama, model, role: "author");
         var checker = new OllamaLanguageModel(ollama, model, temperature: 0, role: "checker");
@@ -162,7 +187,7 @@ public sealed class ToyHost : IDisposable
         _cutOuts = [new OnnxCutOut(OnnxCutOut.ISNet, Models.Folder), new OnnxCutOut(OnnxCutOut.BiRefNetLite, Models.Folder)];
         CutOut = new CutOutChain(_cutOuts);
         var fetcher = new PhotoFetcher(PictureFolder, new ToyNameFinder(new WikimediaPhotoFinder(PictureHttp.NewClient())), CutOut, note: NotePicture);
-        PictureJobs = new PictureJobs(PictureFolder, fetcher, enabled: () => Engine.Settings.Pictures, note: NotePicture);
+        PictureJobs = new PictureJobs(PictureFolder, fetcher, enabled: () => MakesPictures && Engine.Settings.Pictures, note: NotePicture);
         PictureJobs.Landed += name => MainThread.BeginInvokeOnMainThread(() => Pictures.Invalidate(name));
         Director.Picked += (recipe, category) => PictureJobs.Enqueue(recipe.Name, category);
         // Things picked before there were pictures, or whose fetch was lost, are asked for now; the wanted list
@@ -194,7 +219,7 @@ public sealed class ToyHost : IDisposable
             }
         });
         PictureJobs.RetryWanted();
-        _imageModel = FindImageModel(DataFolder);
+        _imageModel = MakesPictures ? FindImageModel(DataFolder) : null;
         Log.Info("pictures", _imageModel is null
             ? "no image model found (KEYPUNCHER_SD, the data folder's sd, or a keypuncher-sd folder beside the program); things with no usable photo keep their shape"
             : $"image model {SdCliSetup.ModelName} found at {Path.GetDirectoryName(_imageModel.Exe)}; things with no usable photo are drawn while the toy sleeps");
@@ -220,7 +245,7 @@ public sealed class ToyHost : IDisposable
     /// other program that talks to Ollama until the toy closes (see <see cref="OllamaUsersPause"/>). Never fails.</summary>
     private void StartPausingOllamaUsers(ToySettings settings, Uri ollama)
     {
-        if (!settings.PauseOtherOllamaUsers || !ollama.IsLoopback) return;
+        if (!settings.PauseOtherOllamaUsers || !ollama.IsLoopback || !OperatingSystem.IsWindows()) return;
         try
         {
             using var me = System.Diagnostics.Process.GetCurrentProcess();
@@ -268,7 +293,9 @@ public sealed class ToyHost : IDisposable
     /// watcher that resumes it when the toy's process ends, however it ends. Never fails.</summary>
     private Task PauseOtherJob(OtherJob? job)
     {
-        if (job is null || string.IsNullOrWhiteSpace(job.Program)) return Task.CompletedTask;
+        // Only on Windows: the job is a program on the computer, and the phone has none (settings copied from the
+        // computer still name it).
+        if (job is null || string.IsNullOrWhiteSpace(job.Program) || !OperatingSystem.IsWindows()) return Task.CompletedTask;
         var pause = _otherJob = new OtherJobPause(job, Path.Combine(DataFolder, OtherJobPause.LeaseName), new ProcessCommandRunner(), line => Story(line));
         return Task.Run(async () =>
         {
@@ -413,7 +440,7 @@ public sealed class ToyHost : IDisposable
     /// pictures are fetched. With model changes off it needs none.</summary>
     public IReadOnlyList<string> WantedModels =>
         !Engine.Settings.Director ? []
-        : Engine.Settings.Pictures ? [DirectorModel, PictureCheckModel] : [DirectorModel];
+        : MakesPictures && Engine.Settings.Pictures ? [DirectorModel, PictureCheckModel] : [DirectorModel];
 
     /// <summary>Asks Ollama which models it has and which of the toy's are missing, and writes it to the log. Never throws.</summary>
     public async Task<ModelCheck> CheckModelsAsync(bool withCapabilities = false)
@@ -631,7 +658,7 @@ public sealed class ToyHost : IDisposable
     /// </summary>
     public void CheckNewPictures()
     {
-        if (!Engine.Settings.Pictures || !Engine.Settings.Director || _stopChecks.IsCancellationRequested) return;
+        if (!MakesPictures || !Engine.Settings.Pictures || !Engine.Settings.Director || _stopChecks.IsCancellationRequested) return;
         if (_checking is { IsCompleted: false }) return;
         var thisCheck = CancellationTokenSource.CreateLinkedTokenSource(_stopChecks.Token);
         _thisCheck = thisCheck;

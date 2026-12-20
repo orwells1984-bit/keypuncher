@@ -1,7 +1,11 @@
 using Keypuncher.Audio;
 using Keypuncher.Core;
 using Keypuncher.Language;
+#if WINDOWS
 using Keypuncher.Platform.Windows;
+#else
+using Keypuncher.App.Phone;
+#endif
 
 namespace Keypuncher.App.Pages;
 

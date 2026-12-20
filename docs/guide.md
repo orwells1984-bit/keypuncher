@@ -17,6 +17,9 @@ planning document. In short:
 - **Asset loop** (minutes, desktop only): SD-Turbo backgrounds and Stable Audio Open Small loops,
   generated ahead of time and cached.
 
+A touch-only Android build for a phone, which asks the family computer's Ollama over Wi-Fi, is described in
+[phone.md](phone.md).
+
 ## Layout
 
 | Project | Purpose |

@@ -1,9 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Windows first (the plan's Phases 1 to 3); other heads come back in Phase 4 if tablets do. -->
-    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
-    <OutputType>WinExe</OutputType>
+    <!-- Windows first (the plan's Phases 1 to 3). The Android head is a touch-only toy for a phone that asks the
+         family computer's Ollama over Wi-Fi (see docs/phone.md). It is only built when asked for, with
+         -p:KeypuncherAndroid=true, so the Windows build, dotnet run and the tests need no Android SDK. -->
+    <TargetFramework Condition="'$(KeypuncherAndroid)' != 'true'">net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework Condition="'$(KeypuncherAndroid)' == 'true'">net10.0-android</TargetFramework>
+    <OutputType Condition="'$(KeypuncherAndroid)' != 'true'">WinExe</OutputType>
+    <OutputType Condition="'$(KeypuncherAndroid)' == 'true'">Exe</OutputType>
     <RootNamespace>Keypuncher.App</RootNamespace>
     <UseMaui>true</UseMaui>
     <SingleProject>true</SingleProject>
@@ -14,12 +18,22 @@
     <ApplicationId>is.keypuncher.toy</ApplicationId>
     <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
+  </PropertyGroup>
 
+  <PropertyGroup Condition="'$(KeypuncherAndroid)' != 'true'">
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <!-- Family use: run straight from the build folder, no MSIX install. -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(KeypuncherAndroid)' == 'true'">
+    <!-- Android 6.0, the CAT S60's. .NET 11 drops it (its minimum is Android 7), so the phone stays on .NET 10. -->
+    <SupportedOSPlatformVersion>23</SupportedOSPlatformVersion>
+    <!-- One installable file to copy to the phone, for both kinds of ARM processor it might have. -->
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <RuntimeIdentifiers>android-arm64;android-arm</RuntimeIdentifiers>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,12 +42,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Keypuncher.Platform.Windows\Keypuncher.Platform.Windows.csproj" />
     <ProjectReference Include="..\Keypuncher.Rendering\Keypuncher.Rendering.csproj" />
     <ProjectReference Include="..\Keypuncher.Toy\Keypuncher.Toy.csproj" />
     <ProjectReference Include="..\Keypuncher.Director\Keypuncher.Director.csproj" />
     <ProjectReference Include="..\Keypuncher.Inference.Ollama\Keypuncher.Inference.Ollama.csproj" />
     <ProjectReference Include="..\Keypuncher.Pictures\Keypuncher.Pictures.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(KeypuncherAndroid)' != 'true'">
+    <ProjectReference Include="..\Keypuncher.Platform.Windows\Keypuncher.Platform.Windows.csproj" />
   </ItemGroup>
 
 </Project>
