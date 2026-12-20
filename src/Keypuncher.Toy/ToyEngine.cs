@@ -35,6 +35,9 @@ public sealed class ToyEngine
     private const double MaxBurstScale = 1.6;
     /// <summary>With no input for this long the scene settles faster, and the time stops counting as play.</summary>
     public const double QuietAfter = 20;
+    /// <summary>With no press or tap for this long nobody is playing, and the director stops asking the model for
+    /// changes until someone does. On the phone (2026-12-20) it kept asking with the screen asleep, about 600 calls.</summary>
+    public const double NobodyPlayingAfter = 120;
     /// <summary>The goodnight dims the sky and puts things to sleep over this many seconds.</summary>
     public const double GoodnightSeconds = 8;
     /// <summary>Once play time is up, the goodnight waits for a pause this long, so a busy child is not cut off.</summary>
@@ -141,6 +144,8 @@ public sealed class ToyEngine
     public bool IsAsleep => _asleepSince is not null;
     /// <summary>True once play time is up but the child has not paused yet; things settle faster meanwhile.</summary>
     public bool IsWindingDown => _windDownSince is not null && !IsAsleep;
+    /// <summary>True after <see cref="NobodyPlayingAfter"/> seconds with no press or tap; the next one makes it false.</summary>
+    public bool NobodyPlaying => _world.Time - _lastInput >= NobodyPlayingAfter;
     /// <summary>Every letter, number and word in a session uses this one language, so a key keeps one sound.
     /// It is drawn from the language weights when the session starts.</summary>
     public string SessionLanguage { get; private set; } = KeyMeanings.Icelandic;

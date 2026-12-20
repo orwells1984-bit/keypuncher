@@ -575,6 +575,18 @@ public sealed class ToyEngineTests : IDisposable
     }
 
     [Fact]
+    public void Nobody_is_playing_after_two_minutes_without_a_press_until_the_next_one()
+    {
+        Press(0x1F, "s");
+        Step(ToyEngine.NobodyPlayingAfter - 1);
+        Assert.False(_engine.NobodyPlaying);
+        Step(2);
+        Assert.True(_engine.NobodyPlaying);
+        Press(0x1F, "s");
+        Assert.False(_engine.NobodyPlaying);
+    }
+
+    [Fact]
     public void The_session_ends_with_a_goodnight_and_a_new_session_wakes_up()
     {
         _engine.Settings = _engine.Settings with { SessionMinutes = 1 };

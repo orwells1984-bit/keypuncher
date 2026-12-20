@@ -73,6 +73,15 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
     public const int StepsBeforeJourney = 3;
     /// <summary>How many lasting refusals the loop remembers through a play, newest first.</summary>
     public const int RememberedRefusals = 40;
+    /// <summary>How many times one family is asked to grow into one thing before the loop stops asking this play.
+    /// On the phone (2026-12-20) "dandelion grows into puffball" was refused 125 times in a row (a puffball is a
+    /// fungus, which the checker turns down), and since a growing family always goes first nothing else changed.</summary>
+    public const int GrowthTries = 2;
+    /// <summary>A request still unanswered after this long is given up, whatever the model client does. On the phone
+    /// one call never came back (its answer was lost on the way; the client's own time limit never fired) and the
+    /// director, waiting for it, asked nothing for over three hours. A request is several calls (author, checker,
+    /// another try), each with its own 90 s limit, so this is well past what a slow but working one takes.</summary>
+    public TimeSpan GiveUpAfter { get; init; } = TimeSpan.FromMinutes(10);
 
     /// <summary>Plain names for the built-in animals whose recipe names are shorthand.</summary>
     private static readonly Dictionary<string, string> PlainNames = new()
@@ -87,6 +96,7 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
     private readonly List<string> _places = [];
     private readonly List<TurnedDown> _turnedDown = [];
     private readonly Dictionary<int, List<string>> _been = [];
+    private readonly Dictionary<(int Slot, string Into), int> _growthFailed = [];
     private Task<DirectorOutcome>? _family;
     private Task<SceneOutcome>? _scene;
     private (int Slot, Recipe Was)? _asked;
@@ -124,7 +134,9 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
     public void Update(World world, CalmLimits limits, bool enabled)
     {
         if (_family is { IsCompleted: true } family) Finish(world, family, limits);
+        else if (_family is not null && _familyClock.Elapsed >= GiveUpAfter) GiveUp(world, limits, scene: false);
         if (_scene is { IsCompleted: true } scene) Finish(world, scene, limits);
+        else if (_scene is not null && _sceneClock.Elapsed >= GiveUpAfter) GiveUp(world, limits, scene: true);
         if (!enabled || Busy) return;
 
         _familyDue ??= world.Time + Math.Min(FirstAfterSeconds, limits.RestyleMinutes * 60);
@@ -216,7 +228,8 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
 
         // A thing grows into what it becomes, unless that would go back to what the family was this play or copy
         // something already in the world: then it changes like any other.
-        var growing = slots.Where(i => families[i].GrowsInto is { } into && !GrowsBack(i, families[i].Name, into, existing))
+        var growing = slots.Where(i => families[i].GrowsInto is { } into && !GrowsBack(i, families[i].Name, into, existing)
+                && _growthFailed.GetValueOrDefault((i, Key(into))) < GrowthTries)
             .OrderBy(i => families.ChangedAt(i)).ToList();
         var pick = growing.Count > 0 ? growing[0] : slots.OrderBy(i => families.ChangedAt(i)).First();
         var current = families[pick];
@@ -230,6 +243,29 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
     /// would go back to something it was this play or copy something already in the world.</summary>
     private bool GrowsBack(int slot, string now, string into, IReadOnlyList<string> existing) =>
         RealThingRules.GrewFrom(into, new DirectorRequest(slot, RecipeKind.Creature, now, existing, Been: Been(slot)));
+
+    private static string Key(string name) => name.Trim().ToLowerInvariant();
+
+    /// <summary>Lets go of a request that has run past <see cref="GiveUpAfter"/>: its task is left to end on its own
+    /// (its answer, if one ever comes, is ignored) and the job is due again soon, as after a timeout.</summary>
+    private void GiveUp(World world, CalmLimits limits, bool scene)
+    {
+        if (scene)
+        {
+            AppLog.Warn("director", $"scene step: still no answer after {_sceneClock.Elapsed.TotalSeconds:0} s; giving it up");
+            _scene = null;
+            _sceneWas = null;
+            AddLog(new DirectorLogEntry(DateTime.Now, -1, null, null, TimedOut: true));
+            _sceneDue = world.Time + Math.Min(FirstAfterSeconds, limits.SceneMinutes * 60);
+            return;
+        }
+        var slot = _asked?.Slot ?? -1;
+        AppLog.Warn("director", $"key family {slot}: still no answer after {_familyClock.Elapsed.TotalSeconds:0} s; giving it up");
+        _family = null;
+        _asked = null;
+        AddLog(new DirectorLogEntry(DateTime.Now, slot, null, null, TimedOut: true));
+        _familyDue = world.Time + Math.Min(FirstAfterSeconds, limits.RestyleMinutes * 60);
+    }
 
     /// <summary>What family <paramref name="slot"/> has been this play, oldest first.</summary>
     private IReadOnlyList<string> Been(int slot) => _been.TryGetValue(slot, out var names) ? [.. names] : [];
@@ -324,6 +360,11 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
         var outcome = done.Result;
         AddLog(new DirectorLogEntry(DateTime.Now, slot, outcome, null));
         Remember(outcome);
+        if (!outcome.Accepted && outcome.Request.GrowInto is { } into)
+        {
+            var tries = _growthFailed[(slot, Key(into))] = _growthFailed.GetValueOrDefault((slot, Key(into))) + 1;
+            if (tries >= GrowthTries) Note($"key family {slot} will not be asked to grow into {into} again this play ({tries} tries came to nothing)");
+        }
         Note($"key family {slot}: {(outcome.Accepted ? "accepted" : "nothing accepted")} after {outcome.Attempts.Count} {(outcome.Attempts.Count == 1 ? "try" : "tries")} in {took:0.0} s");
         // Nothing usable came back: try again (another category and place, maybe another family) shortly,
         // rather than leaving the family as it is for a whole interval.

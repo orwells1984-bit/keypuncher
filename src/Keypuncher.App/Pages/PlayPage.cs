@@ -154,7 +154,9 @@ public sealed class PlayPage : ContentPage
         WatchCamera();
         Doing("turning to the director");
         var settings = _host.Engine.Settings;
-        _host.Director.Update(_host.World, settings.Limits, settings.Director && !_host.Engine.IsAsleep);
+        // Nothing new is asked while the child sleeps or nobody has touched the toy for a while (a phone left with
+        // its screen off kept the director asking all evening).
+        _host.Director.Update(_host.World, settings.Limits, settings.Director && !_host.Engine.IsAsleep && !_host.Engine.NobodyPlaying);
         Doing("asking for the screen to be drawn");
         _canvas.InvalidateSurface();
 
