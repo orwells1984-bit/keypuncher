@@ -26,6 +26,13 @@ public sealed class OllamaLanguageModel : ILanguageModel
     /// between the director's requests, so each one paid the load again.</summary>
     public const string KeepAlive = "30m";
 
+    /// <summary>How much longer than <see cref="CallTimeout"/> a call is waited for before it is let go whatever the
+    /// connection is doing: a read that does not stop when cancelled cannot hold the director up past this.</summary>
+    public TimeSpan HardLimitGrace { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>This model's limit on one question; <see cref="CallTimeout"/> unless a test wants it shorter.</summary>
+    public TimeSpan CallLimit { get; init; } = CallTimeout;
+
     private readonly HttpClient _http;
     private readonly OllamaApiClient _client;
     private readonly int _numCtx;
@@ -57,9 +64,15 @@ public sealed class OllamaLanguageModel : ILanguageModel
     /// measured 60 to 130 s a recipe with it on. The bench turns it on to see what it buys the checker.</param>
     /// <param name="role">What this model is used for ("author", "checker"), so the log can tell the calls apart.</param>
     public OllamaLanguageModel(Uri baseUri, string modelName, int numCtx = 4096, float temperature = 0.8f, bool think = false, string? role = null)
+        : this(OllamaHttp.Create(baseUri, LoadTimeout), modelName, numCtx, temperature, think, role)
+    {
+    }
+
+    /// <summary>Over a client of the caller's (a test's fake server); <paramref name="http"/> must have its base address.</summary>
+    public OllamaLanguageModel(HttpClient http, string modelName, int numCtx = 4096, float temperature = 0.8f, bool think = false, string? role = null)
     {
         _role = role ?? "model";
-        _http = new HttpClient { BaseAddress = baseUri, Timeout = LoadTimeout };
+        _http = http;
         _client = new OllamaApiClient(_http, modelName);
         ModelName = modelName;
         _numCtx = numCtx;
@@ -108,28 +121,43 @@ public sealed class OllamaLanguageModel : ILanguageModel
         var clock = Stopwatch.StartNew();
         TimeSpan? firstToken = null;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(CallTimeout);
+        limit.CancelAfter(CallLimit);
         var waiting = _waiting[call] = new Waiting();
-        try
+        async Task Read()
         {
-            await foreach (var chunk in _client.GenerateAsync(request, limit.Token))
+            await foreach (var chunk in _client.GenerateAsync(request, limit.Token).ConfigureAwait(false))
             {
                 if (chunk is null) continue;
                 firstToken ??= clock.Elapsed;
                 waiting.Words = true;
-                text.Append(chunk.Response);
+                lock (text) text.Append(chunk.Response);
                 if (chunk is GenerateDoneResponseStream d) done = d;
             }
         }
+        var reading = Read();
+        try
+        {
+            // The read is also waited for from outside, so one that ignores its cancellation cannot hang the call.
+            await reading.WaitAsync(CallLimit + HardLimitGrace, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException e)
+        {
+            limit.Cancel();
+            // Whatever the abandoned read ends with is of no interest now; observed so it is not reported as unseen.
+            _ = reading.ContinueWith(t => t.Exception, TaskScheduler.Default);
+            Log.Error("ollama", $"{call} no answer after {clock.Elapsed.TotalSeconds:0.0} s and the connection did not give up on its own; let go of it ({(firstToken is { } f ? $"first words came at {f.TotalSeconds:0.0} s" : "not a word came back")}). Was the connection to Ollama lost?", e);
+            throw new OperationCanceledException($"{call} no answer within {CallLimit.TotalSeconds:0} s", e);
+        }
         catch (OperationCanceledException e) when (cancellationToken.IsCancellationRequested)
         {
+            if (!reading.IsCompleted) _ = reading.ContinueWith(t => t.Exception, TaskScheduler.Default);
             Log.Info("ollama", $"{call} cancelled after {clock.Elapsed.TotalSeconds:0.0} s (the toy is closing or the request was given up)", e);
             throw;
         }
         catch (OperationCanceledException e)
         {
             // The time limit surfaces as a cancellation nobody asked for.
-            Log.Error("ollama", $"{call} no answer within {CallTimeout.TotalSeconds:0} s (gave up after {clock.Elapsed.TotalSeconds:0.0} s{(firstToken is { } f ? $"; first words came at {f.TotalSeconds:0.0} s" : "; not a word came back")}). Is the model loading, or is something else using the card?", e);
+            Log.Error("ollama", $"{call} no answer within {CallLimit.TotalSeconds:0} s (gave up after {clock.Elapsed.TotalSeconds:0.0} s{(firstToken is { } f ? $"; first words came at {f.TotalSeconds:0.0} s" : "; not a word came back")}). Is the model loading, or is something else using the card?", e);
             throw;
         }
         catch (Exception e)
@@ -139,7 +167,8 @@ public sealed class OllamaLanguageModel : ILanguageModel
         }
         finally { _waiting.TryRemove(call, out _); }
 
-        var raw = text.ToString();
+        string raw;
+        lock (text) raw = text.ToString();
         JsonDocument? json = null;
         try { json = JsonDocument.Parse(raw); }
         catch (JsonException e)

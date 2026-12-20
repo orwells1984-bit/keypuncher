@@ -139,7 +139,7 @@ public sealed class ToyHost : IDisposable
             scenes: new SceneDirector(author, new PlaceChecker(checker)));
         OllamaAddress = ollama;
         // Downloads take minutes, so this client has no timeout of its own; the short calls bring theirs.
-        _ollamaHttp = new HttpClient { BaseAddress = ollama, Timeout = Timeout.InfiniteTimeSpan };
+        _ollamaHttp = OllamaHttp.Create(ollama, Timeout.InfiniteTimeSpan);
         Ollama = new OllamaModels(_ollamaHttp);
         // Asked once now, before the window exists, so the app can offer a download instead of a play without the model.
         ModelsChecked = Task.Run(() => CheckModelsAsync());
@@ -862,7 +862,7 @@ public sealed class ToyHost : IDisposable
     private async Task CheckNewPicturesAsync(CancellationToken ct)
     {
         _stoppedForPlay = false;
-        using var http = new HttpClient { BaseAddress = OllamaAddress, Timeout = TimeSpan.FromMinutes(3) };
+        using var http = OllamaHttp.Create(OllamaAddress, TimeSpan.FromMinutes(3));
         var checks = new PictureChecks(PictureFolder, new OllamaVision(http, PictureCheckModel), note: NotePicture);
         var todo = checks.Unchecked();
         var gaps = GapsToDraw();

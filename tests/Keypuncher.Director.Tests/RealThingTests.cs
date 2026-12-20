@@ -494,6 +494,60 @@ public class RealThingTests
     }
 
     [Fact]
+    public async Task A_growth_that_keeps_coming_to_nothing_is_not_asked_for_again_this_play()
+    {
+        // On the phone "dandelion grows into puffball" was refused 125 times in a row, and nothing else changed.
+        var world = new World();
+        var author = new ScriptedModel(Pick("dragon", "Animal", "Blob"));
+        using var loop = new DirectorLoop(new RealThingDirector(author, new FactChecker(new ScriptedModel(Check("a fungus", "real")))), new Random(2), [RealCategory.Plant]);
+        var slots = Enumerable.Range(0, BuiltInRecipes.InventedFamilies).ToList();
+        foreach (var i in slots) world.Families.Restyle(i, world.Families[i] with { Name = $"thing{i}" }, 0);
+        var slot = slots.First(i => world.Families[i].Kind == RecipeKind.Plant);
+        world.Families.Restyle(slot, world.Families[slot] with { Name = "dandelion", GrowsInto = "puffball" }, 1);
+
+        loop.Update(world, Every(10), enabled: true);
+        for (var asked = 0; asked < DirectorLoop.GrowthTries; asked++)
+        {
+            Assert.Equal("puffball", loop.NextRequest(world.Families)!.GrowInto);
+            Tick(world, DirectorLoop.FirstAfterSeconds);
+            loop.Update(world, Every(10), enabled: true);
+            Assert.True(loop.Busy);
+            await Settle(loop, world);
+            Assert.False(loop.Log[0].Outcome!.Accepted);
+        }
+
+        var next = loop.NextRequest(world.Families)!;
+        Assert.Null(next.GrowInto);
+        Assert.Equal("dandelion", world.Families[slot].Name);
+    }
+
+    [Fact]
+    public async Task A_request_that_never_comes_back_is_given_up_and_the_director_goes_on()
+    {
+        // On the phone one answer was lost on the way and the call never ended; the director asked nothing for hours.
+        var world = new World();
+        var never = new TaskCompletionSource();
+        var author = new ScriptedModel(Pick("puffin", "Animal", "Bird")) { Gate = never.Task };
+        using var loop = new DirectorLoop(new RealThingDirector(author, new FactChecker(new ScriptedModel(Check("a seabird", "real")))), creatureCategories: [RealCategory.Animal])
+        {
+            GiveUpAfter = TimeSpan.FromMilliseconds(50),
+        };
+        loop.Update(world, Every(1), enabled: true);
+        Tick(world, DirectorLoop.FirstAfterSeconds);
+        loop.Update(world, Every(1), enabled: true);
+        Assert.True(loop.Busy);
+
+        await Task.Delay(100);
+        loop.Update(world, Every(1), enabled: true);
+        Assert.False(loop.Busy);
+        Assert.True(Assert.Single(loop.Log).TimedOut);
+
+        Tick(world, DirectorLoop.FirstAfterSeconds);
+        loop.Update(world, Every(1), enabled: true);
+        Assert.True(loop.Busy);
+    }
+
+    [Fact]
     public async Task An_answer_for_a_world_that_was_cleared_meanwhile_is_not_used()
     {
         var world = new World();
