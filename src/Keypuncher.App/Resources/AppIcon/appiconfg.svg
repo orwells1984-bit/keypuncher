@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="456" height="456" viewBox="0 0 456 456">
+  <!-- A key from a keyboard with a seedling growing out of it: a press makes something real grow. -->
+  <rect x="113" y="214" width="230" height="150" rx="34" ry="34" fill="#B9C0CB"/>
+  <rect x="113" y="196" width="230" height="146" rx="34" ry="34" fill="#FFFFFF"/>
+  <rect x="139" y="212" width="178" height="102" rx="22" ry="22" fill="#EEF1F5"/>
+  <path d="M228 218 C228 182 228 158 228 132" fill="none" stroke="#2F8A3E" stroke-width="14" stroke-linecap="round"/>
+  <path d="M226 152 C192 154 160 136 150 98 C190 94 220 114 226 152 Z" fill="#43A852"/>
+  <path d="M230 138 C252 100 290 84 326 96 C314 134 276 148 230 138 Z" fill="#43A852"/>
+</svg>

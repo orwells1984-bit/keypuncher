@@ -460,7 +460,7 @@ public static class RealThingRules
         // (see Renames), and not something already in the world, which growing would copy (a coconut palm grew into
         // the coconut on another key).
         var grows = parsed.GrowsInto is { } g && Tidy(g) is var tidy && !Nothing.Contains(tidy) && !Renames(subject, tidy) && NameProblem(tidy) is null
-            && !GrewFrom(tidy, request) ? tidy : null;
+            && !GrewFrom(tidy, request) && !GrowsBackwards(subject, tidy) ? tidy : null;
         // Small models sometimes slip a stray character from another script into the fact; it is shown to grown-ups.
         var fact = new string(parsed.Fact.Trim().Where(c => c < 0x2E80).ToArray());
         pick = pick with { Shape = shape, GrowsInto = grows, Fact = fact };
@@ -485,6 +485,39 @@ public static class RealThingRules
         (request.Current is { } now && Renames(now, name))
         || (request.Been?.Any(b => Renames(b, name)) ?? false)
         || request.Existing.Any(e => SameThing(e, name));
+
+    /// <summary>Life stages by how early they come: 0 a seed or egg, 1 young, 2 the stage before grown up. Anything not
+    /// listed counts as grown up (3).</summary>
+    private static readonly Dictionary<string, int> Stages = new(StringComparer.Ordinal)
+    {
+        ["seed"] = 0, ["acorn"] = 0, ["nut"] = 0, ["conker"] = 0, ["pip"] = 0, ["kernel"] = 0, ["spore"] = 0, ["egg"] = 0,
+        ["spawn"] = 0, ["frogspawn"] = 0, ["bulb"] = 0, ["tuber"] = 0, ["cone"] = 0, ["pinecone"] = 0, ["roe"] = 0,
+        ["seedling"] = 1, ["sprout"] = 1, ["shoot"] = 1, ["larva"] = 1, ["caterpillar"] = 1, ["tadpole"] = 1, ["grub"] = 1,
+        ["maggot"] = 1, ["nymph"] = 1, ["fry"] = 1, ["elver"] = 1, ["hatchling"] = 1, ["chick"] = 1, ["duckling"] = 1,
+        ["gosling"] = 1, ["cygnet"] = 1, ["cub"] = 1, ["kitten"] = 1, ["puppy"] = 1, ["foal"] = 1, ["calf"] = 1,
+        ["lamb"] = 1, ["piglet"] = 1, ["joey"] = 1, ["fawn"] = 1, ["kit"] = 1, ["leveret"] = 1, ["owlet"] = 1, ["eaglet"] = 1,
+        ["pupa"] = 2, ["chrysalis"] = 2, ["cocoon"] = 2, ["sapling"] = 2, ["froglet"] = 2, ["fledgling"] = 2, ["bud"] = 2,
+    };
+
+    /// <summary>How early in life <paramref name="name"/> is, by its last word ("oak acorn" is a seed): 0 to 2, or 3
+    /// for a grown-up thing.</summary>
+    public static int StageOf(string name)
+    {
+        var words = Tidy(name).Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return 3;
+        var last = words[^1];
+        var single = last.Length > 3 && last.EndsWith('s') && !last.EndsWith("ss") ? last[..^1] : last;
+        return Stages.TryGetValue(last, out var stage) || Stages.TryGetValue(single, out stage) ? stage : 3;
+    }
+
+    /// <summary>Whether <paramref name="now"/> growing into <paramref name="into"/> would go backwards: into a seed,
+    /// an egg or a young one no later in life than it is now. On the phone (2026-12-20) an oak tree "grew" into an
+    /// acorn; the checker passed it, since an oak tree does make acorns.</summary>
+    public static bool GrowsBackwards(string now, string into)
+    {
+        var to = StageOf(into);
+        return to < 3 && to <= StageOf(now);
+    }
 
     /// <summary>Whether two names are one thing under two names: the same, or one made of the other's words and more
     /// ("alpine buttercup seed", "alpine buttercup flower", "baby giraffe", "adult frog" beside the plain name). On
