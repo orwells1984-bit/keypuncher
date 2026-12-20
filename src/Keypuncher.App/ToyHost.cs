@@ -974,6 +974,9 @@ public sealed class ToyHost : IDisposable
             _mode = value;
             // Only play holds the screen on; the grown-ups' and recording pages let the power plan apply.
             _keepAwake.Active = value == HostMode.Play;
+#if ANDROID
+            PhoneLock.Playing = value == HostMode.Play;
+#endif
             while (_keys.TryDequeue(out _)) { }
             Engine.ResetInput();
         }

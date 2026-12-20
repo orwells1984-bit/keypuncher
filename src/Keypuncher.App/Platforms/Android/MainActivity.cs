@@ -8,9 +8,9 @@ namespace Keypuncher.App;
 
 /// <summary>
 /// The phone's one window: full screen with the status and navigation bars hidden (they come back only for a swipe in
-/// from the edge, and hide again), kept in landscape like the computer's screen, and pinned with Android's screen
-/// pinning so a child's taps cannot leave the toy. Android asks the grown-up once each start whether to pin; holding
-/// Back and Overview together unpins.
+/// from the edge, and hide again), kept in landscape like the computer's screen, and locked to the toy by
+/// <see cref="PhoneLock"/>: lock task mode when the toy is the phone's device owner, else screen pinning, which Android
+/// asks the grown-up about once each start and which holding Back and Overview together leaves.
 /// </summary>
 [Activity(Theme = "@style/Maui.MainTheme.NoActionBar", MainLauncher = true, LaunchMode = LaunchMode.SingleTask,
     ScreenOrientation = ScreenOrientation.SensorLandscape,
@@ -26,15 +26,20 @@ public sealed class MainActivity : MauiAppCompatActivity
         HideBars();
         if (_pinAsked) return;
         _pinAsked = true;
-        try
-        {
-            StartLockTask();
-            Log.Info("phone", "asked Android to pin the toy's screen");
-        }
-        catch (Exception e)
-        {
-            Log.Warn("phone", "screen pinning could not be started; turn it on under Settings > Security > Screen pinning", e);
-        }
+        PhoneLock.Start(this);
+    }
+
+    /// <summary>A child mashing the side of the phone during play changes nothing: the volume keys are kept.</summary>
+    public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
+    {
+        if (PhoneLock.Playing && keyCode is Keycode.VolumeUp or Keycode.VolumeDown or Keycode.VolumeMute) return true;
+        return base.OnKeyDown(keyCode, e);
+    }
+
+    public override bool OnKeyUp(Keycode keyCode, KeyEvent? e)
+    {
+        if (PhoneLock.Playing && keyCode is Keycode.VolumeUp or Keycode.VolumeDown or Keycode.VolumeMute) return true;
+        return base.OnKeyUp(keyCode, e);
     }
 
     public override void OnWindowFocusChanged(bool hasFocus)

@@ -190,6 +190,18 @@ public sealed class ParentPage : ContentPage
         layout.Add(OnComputer(_lockStatus));
         layout.Add(OnComputer(_lockButton));
         RefreshLock();
+#if ANDROID
+        layout.Add(Heading("This phone"));
+        var activity = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity;
+        var owner = activity is not null && PhoneLock.IsOwner(activity);
+        layout.Add(new Label
+        {
+            Text = owner
+                ? "The toy is this phone's device owner, so play is locked: no Home, Overview or notifications, and the only way out is this page. The power button's menu still works. \"Give the phone back\" ends the lock for good, so the toy can be uninstalled."
+                : "Play is kept on screen with Android's screen pinning, which holding Back and Overview together leaves. For a lock a child cannot leave, make the toy the phone's device owner (docs/phone.md: it needs a phone with no accounts on it).",
+        });
+        if (owner) layout.Add(Button("Give the phone back (stop being its device owner)", () => { if (Microsoft.Maui.ApplicationModel.Platform.CurrentActivity is { } a) PhoneLock.Release(a); }));
+#endif
         layout.Add(new Label { Text = $"Data folder: {host.DataFolder}", FontSize = 12 });
 
         layout.Add(Button("Start a fresh world", FreshWorld));
