@@ -1044,6 +1044,134 @@ public sealed class ToyEngineTests : IDisposable
         Assert.Equal(evening, world.Scene);
     }
 
+    private static IEnumerable<Entity> Things(ToyEngine engine) => engine.World.Live.Where(e => e.Role == EntityRole.Thing);
+
+    [Theory]
+    [InlineData(0.05, 0.1)]    // the puffbird's spot
+    [InlineData(0.4, 0.6)]     // an animal's
+    [InlineData(0.9, 0.82)]    // an animal's, low on the grass
+    public void A_creature_made_by_a_tap_comes_up_under_the_finger(double x, double y)
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        engine.OnTouch(x, y, 1);
+        var made = Assert.Single(Things(engine));
+        Assert.Equal(RecipeKind.Creature, made.Recipe!.Kind);
+        Assert.InRange(made.Y, y - 0.02, y + 0.02);
+        Assert.InRange(made.X, x - 0.02, x + 0.02);
+    }
+
+    [Fact]
+    public void A_plant_made_by_a_tap_grows_with_its_head_near_the_finger()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        var plant = BuiltInRecipes.Palette.Select((r, i) => (r, i)).First(p => p.r.Kind == RecipeKind.Plant && p.i < ToyEngine.TouchColumns * ToyEngine.TouchRows);
+        var (column, row) = (plant.i % ToyEngine.TouchColumns, plant.i / ToyEngine.TouchColumns);
+        var x = (column + 0.5) / ToyEngine.TouchColumns;
+        // A tap low in its spot, on the ground: the plant's head comes up where the finger is.
+        var y = Math.Max(0.66, (row + 0.9) / ToyEngine.TouchRows);
+        if ((int)(y * ToyEngine.TouchRows) != row) y = (row + 0.9) / ToyEngine.TouchRows;
+        engine.OnTouch(x, y, 1);
+        var made = Assert.Single(Things(engine));
+        var r = ThingSize.BodyRadius(made, engine.World.Style);
+        Assert.True(Math.Abs(made.Y - (1.3 * r) - y) < 0.1 || made.Y <= 0.75, $"plant at {made.Y:0.00} for a tap at {y:0.00}");
+        Assert.Same(made, engine.World.Touch(x, made.Y - (ThingSize.StemRadii * r), 16.0 / 9));
+    }
+
+    [Fact]
+    public void Touch_reaches_every_family_of_the_palette()
+    {
+        var engine = new ToyEngine(new World(), new Mixer(), new SpeechLibrary(new ClipStore(_dir), null),
+            ToySettings.Default with { Calm = CalmLevel.BigToddler }, new Random(5));
+        // Taps come faster than the calm level makes things, so count the families the taps chose.
+        for (var round = 0; round < 2; round++)
+            for (var row = 0; row < ToyEngine.TouchRows; row++)
+                for (var column = 0; column < ToyEngine.TouchColumns; column++)
+                {
+                    engine.World.Clear();
+                    engine.OnTouch((column + 0.5) / ToyEngine.TouchColumns, (row + 0.5) / ToyEngine.TouchRows, 1);
+                }
+        var never = Enumerable.Range(0, engine.World.Families.Count).Where(slot => engine.World.Families.Uses(slot) == 0);
+        Assert.Empty(never.Select(slot => BuiltInRecipes.Palette[slot].Name));
+    }
+
+    [Fact]
+    public void A_slap_of_five_fingers_makes_one_thing_and_one_burst()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        for (var id = 1; id <= 5; id++) engine.OnFingerDown(id, 0.4 + (id * 0.02), 0.4, 16.0 / 9);
+        Assert.Single(Things(engine));
+        Assert.Single(engine.World.Live, e => e.Recipe == BuiltInRecipes.Burst);
+    }
+
+    [Fact]
+    public void A_hand_resting_on_the_screen_does_not_turn_later_taps_into_slaps()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default with { Calm = CalmLevel.BigToddler });
+        engine.OnFingerDown(1, 0.05, 0.9, 16.0 / 9);
+        engine.OnFingerDown(2, 0.08, 0.92, 16.0 / 9);
+        StepEngine(engine, 2);
+        engine.OnFingerDown(3, 0.6, 0.3, 16.0 / 9);
+        StepEngine(engine, 2);
+        engine.OnFingerDown(4, 0.8, 0.5, 16.0 / 9);
+        Assert.DoesNotContain(engine.World.Live, e => e.Recipe == BuiltInRecipes.Burst);
+        Assert.Equal(3, Things(engine).Count());
+    }
+
+    [Fact]
+    public void A_stroke_leaves_a_trail_of_sparkles()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        engine.OnFingerDown(1, 0.1, 0.3, 16.0 / 9);
+        for (var x = 0.1; x <= 0.9; x += 0.01) engine.OnFingerMove(1, x, 0.3, 16.0 / 9);
+        Assert.True(engine.World.Live.Count(e => e.Recipe == BuiltInRecipes.Sparkle) >= 10);
+        Assert.Single(Things(engine));
+    }
+
+    [Fact]
+    public void A_tap_on_a_starter_animal_says_its_name_but_not_every_time()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        var cow = engine.World.Add(new Entity { Id = engine.World.NextId(), Role = EntityRole.Thing, Recipe = BuiltInRecipes.Animals.Cow, X = 0.5, Y = 0.4, Born = 0 });
+        engine.OnTouch(0.5, 0.4, 1);
+        Assert.Contains(engine.World.Live, e => e.Role == EntityRole.Word && e.Text == "kýr");
+        Assert.Single(Things(engine));   // tapping a thing acts on it; it makes nothing new
+        StepEngine(engine, 1);
+        engine.OnTouch(0.5, 0.4, 1);
+        Assert.Single(engine.World.Live, e => e.Role == EntityRole.Word);
+        StepEngine(engine, ToyEngine.TapNameGap);
+        engine.OnTouch(cow.X, cow.Y, 1);
+        Assert.Contains(engine.World.Live, e => e.Role == EntityRole.Word && e.Text == "kýr" && e.Born > 4);
+    }
+
+    [Fact]
+    public void Tapping_from_one_thing_to_another_of_its_kind_counts_them()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        foreach (var x in new[] { 0.2, 0.5, 0.8 })
+            engine.World.Add(new Entity { Id = engine.World.NextId(), Role = EntityRole.Thing, Recipe = BuiltInRecipes.Animals.Sheep, X = x, Y = 0.4, Born = 0 });
+        engine.OnTouch(0.2, 0.4, 1);
+        StepEngine(engine, 1);
+        engine.OnTouch(0.5, 0.4, 1);
+        Assert.Contains(engine.World.Live, e => e.Role == EntityRole.Letter && e.Text == "2");
+        StepEngine(engine, 1);
+        engine.OnTouch(0.8, 0.4, 1);
+        Assert.Contains(engine.World.Live, e => e.Role == EntityRole.Letter && e.Text == "3");
+    }
+
+    [Fact]
+    public void The_touch_exit_works_again_after_the_page_changes_with_a_finger_still_counted_as_down()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        engine.OnFingerDown(1, 0.02, 0.02, 16.0 / 9);
+        engine.OnFingerDown(2, 0.98, 0.98, 16.0 / 9);
+        // The lifts never come (they went to a page that is gone); the mode changes.
+        engine.ResetInput();
+        engine.OnFingerDown(3, 0.02, 0.02, 16.0 / 9);
+        engine.OnFingerDown(4, 0.98, 0.98, 16.0 / 9);
+        StepEngine(engine, TouchGate.HoldSeconds + 0.2);
+        Assert.NotNull(engine.TouchGate.Challenge);
+    }
+
     /// <summary>An engine whose noise dice always roll <paramref name="roll"/> (0 always calls), and the shapes it called.</summary>
     private (ToyEngine Engine, List<Shape> Calls) CallingEngine(ToySettings settings, double? roll = null)
     {

@@ -242,8 +242,8 @@ public sealed class TouchGateTests
         engine.GrownUpRequested += () => opened++;
         var clock = DateTimeOffset.UnixEpoch;
 
-        engine.OnFingerDown(1, 0.02, 0.02, Wide, 1);
-        engine.OnFingerDown(2, 0.98, 0.98, Wide, 2);
+        engine.OnFingerDown(1, 0.02, 0.02, Wide);
+        engine.OnFingerDown(2, 0.98, 0.98, Wide);
         for (var t = 0.0; t < 3.2; t += 0.05) engine.Update(0.05);
         engine.OnFingerUp(1);
         engine.OnFingerUp(2);
@@ -253,17 +253,17 @@ public sealed class TouchGateTests
 
         // A child's tap beside the row, or on a shape, still plays its note.
         Sounds(mixer, seconds: 10);                 // let the corner taps' notes die away
-        engine.OnFingerDown(3, 0.5, 0.15, Wide, 1);
+        engine.OnFingerDown(3, 0.5, 0.15, Wide);
         engine.OnFingerUp(3);
         Assert.True(Sounds(mixer, seconds: 0.1) > 0.01);
         Sounds(mixer, seconds: 10);
         var wrong = engine.TouchGate.Targets.First(t => t.Shape != named[0]);
-        engine.OnFingerDown(4, wrong.X, wrong.Y, Wide, 1);
+        engine.OnFingerDown(4, wrong.X, wrong.Y, Wide);
         engine.OnFingerUp(4);
         Assert.True(Sounds(mixer, seconds: 0.1) > 0.01);
         Assert.Null(engine.TouchGate.Challenge);    // and that wrong shape ended the challenge
-        engine.OnFingerDown(1, 0.02, 0.02, Wide, 1);
-        engine.OnFingerDown(2, 0.98, 0.98, Wide, 2);
+        engine.OnFingerDown(1, 0.02, 0.02, Wide);
+        engine.OnFingerDown(2, 0.98, 0.98, Wide);
         for (var t = 0.0; t < 3.2; t += 0.05) engine.Update(0.05);
         engine.OnFingerUp(1);
         engine.OnFingerUp(2);
@@ -287,7 +287,7 @@ public sealed class TouchGateTests
         foreach (var shape in named)
         {
             var target = engine.TouchGate.Targets.Single(t => t.Shape == shape);
-            engine.OnFingerDown(id, target.X, target.Y, Wide, 1);
+            engine.OnFingerDown(id, target.X, target.Y, Wide);
             engine.OnFingerUp(id++);
         }
         Assert.Equal(2, opened);

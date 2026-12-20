@@ -106,23 +106,31 @@ public sealed class World
         UpdateAwake();
     }
 
-    /// <summary>Wakes things near a point, e.g. under a tap.</summary>
-    /// <returns>How many things the touch woke.</returns>
-    public int Touch(double x, double y, double radius)
+    /// <summary>How far past a thing's drawn edge a finger still counts as on it, in short sides: about 3 mm on a phone,
+    /// for small, wobbly fingers.</summary>
+    public const double TouchPadding = 0.05;
+    /// <summary>The least reach a touch has, in short sides, however small the thing is drawn.</summary>
+    public const double MinTouchReach = 0.08;
+
+    /// <summary>Wakes every thing a finger at (<paramref name="x"/>, <paramref name="y"/>) lands on: within its drawn body
+    /// (<see cref="ThingSize"/>, in the current <see cref="Style"/>) and <see cref="TouchPadding"/>, on a screen
+    /// <paramref name="aspect"/> wide over high.</summary>
+    /// <returns>The thing the finger is nearest the middle of, or null when it landed on none.</returns>
+    public Entity? Touch(double x, double y, double aspect)
     {
-        var woken = 0;
+        Entity? nearest = null;
+        var nearestShare = double.MaxValue;
         foreach (var e in _live)
         {
             if (!e.IsPersistent || e.IsRetiring) continue;
-            var dx = e.X - x;
-            var dy = e.Y - y;
-            if ((dx * dx) + (dy * dy) > radius * radius) continue;
+            var reach = Math.Max(ThingSize.BodyRadius(e, Style) + TouchPadding, MinTouchReach);
+            var distance = ThingSize.DistanceToBody(e, x, y, aspect, Style);
+            if (distance > reach) continue;
             Wake(e);
-            woken++;
+            if (distance / reach < nearestShare) (nearest, nearestShare) = (e, distance / reach);
         }
-        return woken;
+        return nearest;
     }
-
 
     /// <summary>Wakes one thing, so it moves again and counts as the most recent.</summary>
     public void Wake(Entity e)

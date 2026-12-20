@@ -404,7 +404,7 @@ public sealed partial class SceneRenderer(SKTypeface typeface) : IDisposable
 
         // The entity's Y is where a plant's stem meets the ground; the plant sways from there. A picture of a
         // thing (an apple, a house) has no stem: it just rests on the ground with its bottom at that point.
-        var stem = plant ? (recipe.Body.Shape.IsPicture() ? r : r * 1.6f) : 0;
+        var stem = plant ? (recipe.Body.Shape.IsPicture() ? r : r * (float)ThingSize.StemRadii) : 0;
         var reachOut = (r * 2.2f) + RecipePainter.MinDetail(style, unit);
         return new Placement(x + dx, plant ? y : y + dy, rotation, r, stem, reachOut, plant);
     }
@@ -537,12 +537,11 @@ public sealed partial class SceneRenderer(SKTypeface typeface) : IDisposable
     }
 
     /// <summary>The radius a recipe's size means before any style: 0.11 of the shorter side at size 1.</summary>
-    private static double BaseRadius(Entity e, int unit) => e.Recipe!.Body.Size * 0.11 * unit * e.Scale;
+    private static double BaseRadius(Entity e, int unit) => e.Recipe!.Body.Size * ThingSize.RadiusPerSize * unit * e.Scale;
 
     /// <summary>A thing's resting radius: the recipe's size scaled up for younger eyes, kept between the
     /// smallest the child can make out and the biggest that still fits the screen.</summary>
-    private static double BodyRadius(Entity e, ArtStyle style, int unit) =>
-        Math.Clamp(BaseRadius(e, unit) * style.SizeScale, style.MinDiameter * unit / 2, style.MaxDiameter * unit / 2);
+    private static double BodyRadius(Entity e, ArtStyle style, int unit) => ThingSize.BodyRadius(e, style) * unit;
 
     private static void DrawEffect(SKCanvas canvas, Entity e, double time, int width, int height, int unit, ArtStyle style)
     {
