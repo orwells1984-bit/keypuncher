@@ -10,7 +10,7 @@ namespace Keypuncher.App;
 /// The phone's one window: full screen with the status and navigation bars hidden (they come back only for a swipe in
 /// from the edge, and hide again), kept in landscape like the computer's screen, and locked to the toy by
 /// <see cref="PhoneLock"/>: lock task mode when the toy is the phone's device owner, else screen pinning, which Android
-/// asks the grown-up about once each start and which holding Back and Overview together leaves.
+/// asks the grown-up about once each start and which holding Back and Home together leaves (Back and Overview on some phones).
 /// </summary>
 [Activity(Theme = "@style/Maui.MainTheme.NoActionBar", MainLauncher = true, LaunchMode = LaunchMode.SingleTask,
     ScreenOrientation = ScreenOrientation.SensorLandscape,

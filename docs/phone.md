@@ -76,7 +76,7 @@ Files copied to the phone are not affected.
 
 There are two ways, and the grown-ups' page says which one is on.
 
-- **Screen pinning** needs nothing set up, but a child can leave it: holding Back and Overview together unpins.
+- **Screen pinning** needs nothing set up, but a child can leave it: holding Back and Home together unpins (Back and Overview on some phones; the pinning box says which).
   Turn on Settings > Security > Screen pinning. At each start Android asks whether to pin the screen: say yes.
 - **Lock task mode**, as the phone's device owner, cannot be left without the grown-ups' page. There is no Home,
   Overview, notification shade or status bar while the toy runs, and no question at start. The power button's menu

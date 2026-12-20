@@ -20,7 +20,7 @@ public sealed class KeypuncherAdmin : DeviceAdminReceiver;
 /// Keeps a child in the toy. When the toy is the phone's device owner it uses lock task mode: no Home, Overview,
 /// notifications or status bar, and no way out but the grown-ups' page (the power button's menu stays, so a grown-up
 /// can still turn the phone off). Otherwise it falls back to screen pinning, which Android asks about at each start
-/// and which holding Back and Overview together leaves. While play shows, the volume keys do nothing.
+/// and which holding Back and Home together leaves (Back and Overview on some phones). While play shows, the volume keys do nothing.
 /// </summary>
 public static class PhoneLock
 {
@@ -44,7 +44,7 @@ public static class PhoneLock
                 return;
             }
             activity.StartLockTask();
-            Log.Info("phone", "asked Android to pin the toy's screen (the toy is not the phone's device owner, so Back and Overview together unpin it)");
+            Log.Info("phone", "asked Android to pin the toy's screen (the toy is not the phone's device owner, so Back and Home together unpin it)");
         }
         catch (Exception e)
         {
