@@ -975,6 +975,20 @@ public sealed class ToyEngineTests : IDisposable
     }
 
     [Fact]
+    public void A_whole_hand_on_the_screen_makes_what_its_spot_makes()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        foreach (var (x, y) in new[] { (0.1, 0.1), (0.9, 0.1), (0.5, 0.5), (0.1, 0.9), (0.9, 0.9), (0.4, 0.3) })
+        {
+            engine.OnTouch(x, y, 5);
+            StepEngine(engine, 2);
+        }
+        var made = engine.World.Live.Select(e => e.Recipe?.Name).OfType<string>()
+            .Where(n => n != BuiltInRecipes.Burst.Name && n != BuiltInRecipes.Sparkle.Name).Distinct().ToList();
+        Assert.True(made.Count > 1, $"every hand made the same thing: {string.Join(", ", made)}");
+    }
+
+    [Fact]
     public void A_mash_drops_a_waiting_noise()
 
     {
