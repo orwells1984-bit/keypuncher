@@ -240,6 +240,40 @@ public class DirectorPicksTests
         Assert.Null(loop.NextRequest(world.Families)!.GrowInto);
     }
 
+    [Theory]
+    [InlineData("oak tree", "acorn", true)]
+    [InlineData("frog", "tadpole", true)]
+    [InlineData("hen", "egg", true)]
+    [InlineData("butterfly", "caterpillar", true)]
+    [InlineData("tadpole", "frogspawn", true)]
+    [InlineData("chrysalis", "caterpillar", true)]
+    [InlineData("sunflower", "sunflower seeds", true)]
+    [InlineData("acorn", "oak tree", false)]
+    [InlineData("tadpole", "frog", false)]
+    [InlineData("caterpillar", "chrysalis", false)]
+    [InlineData("egg", "chick", false)]
+    [InlineData("seedling", "sapling", false)]
+    [InlineData("dandelion", "puffball", false)]
+    public void Growing_only_goes_forward_in_life(string now, string into, bool backwards) =>
+        Assert.Equal(backwards, RealThingRules.GrowsBackwards(now, into));
+
+    [Fact]
+    public void A_pick_that_grows_backwards_keeps_no_growth_and_the_loop_does_not_ask_for_one()
+    {
+        // On the phone (2026-12-20) an oak tree grew into an acorn.
+        var request = new DirectorRequest(6, RecipeKind.Plant, "bluebell", ["bluebell"], Category: RealCategory.Plant);
+        Assert.True(RealThingRules.TryBuild(JsonDocument.Parse(Pick("oak tree", "Plant", "Cloud", "acorn")), request, out _, out var oak, out var error), error);
+        Assert.Null(oak!.GrowsInto);
+
+        // A world saved before the rule may still hold one; it is passed over.
+        var world = new World();
+        using var loop = new DirectorLoop(new RealThingDirector(new BrokenModel(), new FactChecker(new BrokenModel())), new Random(2), [RealCategory.Plant]);
+        var slots = Enumerable.Range(0, BuiltInRecipes.InventedFamilies).ToList();
+        foreach (var i in slots) world.Families.Restyle(i, world.Families[i] with { Name = $"thing{i}" }, 0);
+        world.Families.Restyle(slots[0], world.Families[slots[0]] with { Name = "oak tree", GrowsInto = "acorn" }, 1);
+        Assert.Null(loop.NextRequest(world.Families)!.GrowInto);
+    }
+
     [Fact]
     public void The_loop_does_not_grow_a_thing_into_one_already_in_the_world()
     {

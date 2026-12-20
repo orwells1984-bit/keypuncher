@@ -37,6 +37,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- A key with a seedling growing out of it, on sky and grass; the phone's launcher and the Windows window use it. -->
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" ForegroundScale="1" Color="#3B7DC4" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="SkiaSharp.Views.Maui.Controls" Version="4.153.1" />
   </ItemGroup>

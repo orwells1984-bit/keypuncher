@@ -229,6 +229,7 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
         // A thing grows into what it becomes, unless that would go back to what the family was this play or copy
         // something already in the world: then it changes like any other.
         var growing = slots.Where(i => families[i].GrowsInto is { } into && !GrowsBack(i, families[i].Name, into, existing)
+                && !RealThingRules.GrowsBackwards(families[i].Name, into)
                 && _growthFailed.GetValueOrDefault((i, Key(into))) < GrowthTries)
             .OrderBy(i => families.ChangedAt(i)).ToList();
         var pick = growing.Count > 0 ? growing[0] : slots.OrderBy(i => families.ChangedAt(i)).First();
