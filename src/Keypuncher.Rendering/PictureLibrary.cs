@@ -46,10 +46,12 @@ public sealed class PictureLibrary : IDisposable
     public static readonly TimeSpan Forget = TimeSpan.FromDays(60);
     /// <summary>A missing picture is looked for again at least this often, and sooner when the folder changes.</summary>
     private static readonly TimeSpan Recheck = TimeSpan.FromSeconds(5);
-    /// <summary>Pictures are scaled down to this on their longest side when loaded; a thing is never drawn bigger.</summary>
-    internal const int MaxSide = 512;
-    /// <summary>At most this many pictures stay decoded; the least recently drawn go first.</summary>
-    private const int MaxLoaded = 48;
+    /// <summary>Pictures are scaled down to this on their longest side when loaded; a thing is never drawn bigger. A
+    /// phone's screen is 1080 pixels high and a thing a fraction of it, so it keeps smaller ones.</summary>
+    internal static readonly int MaxSide = OperatingSystem.IsAndroid() ? 384 : 512;
+    /// <summary>At most this many pictures stay decoded; the least recently drawn go first. On the phone (4 GB) the
+    /// computer's 48, with 8 drawings each, held the app at about 445 MB (2026-12-21).</summary>
+    private static readonly int MaxLoaded = OperatingSystem.IsAndroid() ? 32 : 48;
     private const string MeetingsFile = "meetings.json";
     private static readonly string[] Extensions = [".png", ".webp"];
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -498,7 +500,7 @@ public sealed class PictureLibrary : IDisposable
     internal sealed class Picture : IDisposable
     {
         /// <summary>Drawings kept per picture: a few outline widths at a stage or two.</summary>
-        private const int MaxComposites = 8;
+        private static readonly int MaxComposites = OperatingSystem.IsAndroid() ? 3 : 8;
         /// <summary>The outline's share of the ink band at the photo stage, where a pale rim covers its inside.</summary>
         private const float PhotoRing = 1.8f, PhotoRim = 0.8f;
 
