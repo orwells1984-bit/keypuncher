@@ -102,6 +102,13 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
     private readonly Dictionary<(int Slot, string Into), int> _growthFailed = [];
     private Task<DirectorOutcome>? _family;
     private Task<SceneOutcome>? _scene;
+    /// <summary>The question running for what a thing grows into, and which family and name it is for.</summary>
+    private Task<string?>? _growthQuestion;
+    private (int Slot, string Name)? _questionFor;
+    /// <summary>Next stages the model named and the checker confirmed this play, by tidied name.</summary>
+    private readonly Dictionary<string, string> _learned = [];
+    /// <summary>Names whose next stage has been asked for this play, so each is asked once.</summary>
+    private readonly HashSet<string> _askedGrowth = [];
     private (int Slot, Recipe Was)? _asked;
     private Scene? _sceneWas;
     private double? _familyDue, _sceneDue;
@@ -109,7 +116,7 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
     private double _wantedAskedAt = double.NegativeInfinity;
     private int _stepsHere;
     private bool _lastWasScene;
-    private readonly Stopwatch _familyClock = new(), _sceneClock = new();
+    private readonly Stopwatch _familyClock = new(), _sceneClock = new(), _questionClock = new();
 
     public string ModelName => director.ModelName;
 
@@ -119,7 +126,16 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
     /// <summary>Picks turned down this play for reasons that still hold, newest first; every request is told of them.</summary>
     public IReadOnlyList<TurnedDown> Refused => _turnedDown;
 
-    public bool Busy => _family is not null || _scene is not null;
+    public bool Busy => _family is not null || _scene is not null || _growthQuestion is not null;
+
+    /// <summary>Raised on the UI thread when the model has named, and the checker confirmed, what a thing grows into
+    /// (name, next stage), for the toy to grow it by taps.</summary>
+    public event Action<string, string>? GrowthLearned;
+
+    /// <summary>What <paramref name="recipe"/> grows into next, if anyone knows: the director's pick said so and the
+    /// checker confirmed it, the model was asked this play, or it is in the <see cref="GrowthBook"/>.</summary>
+    public string? IntoOf(Recipe recipe) =>
+        recipe.GrowsInto ?? _learned.GetValueOrDefault(Key(recipe.Name)) ?? GrowthBook.Of(recipe.Name);
 
     /// <summary>Raised on the UI thread when a family has been restyled.</summary>
     public event Action<int, Recipe>? Restyled;
@@ -144,6 +160,13 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
     {
         if (_family is { IsCompleted: true } family) Finish(world, family, limits);
         else if (_family is not null && _familyClock.Elapsed >= GiveUpAfter) GiveUp(world, limits, scene: false);
+        if (_growthQuestion is { IsCompleted: true } question) Finish(question);
+        else if (_growthQuestion is not null && _questionClock.Elapsed >= GiveUpAfter)
+        {
+            AppLog.Warn("director", $"growth question: still no answer after {_questionClock.Elapsed.TotalSeconds:0} s; giving it up");
+            _growthQuestion = null;
+            _questionFor = null;
+        }
         if (_scene is { IsCompleted: true } scene) Finish(world, scene, limits);
         else if (_scene is not null && _sceneClock.Elapsed >= GiveUpAfter) GiveUp(world, limits, scene: true);
         if (!enabled || Busy) return;
@@ -162,6 +185,18 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
             var sceneToken = _stop.Token;
             _sceneClock.Restart();
             _scene = Task.Run(() => scenes!.ProposeAsync(sceneRequest, sceneToken), sceneToken);
+            return;
+        }
+        // The child keeps tapping a thing whose next stage nobody knows: ask what it grows into first, once a play.
+        if (_wanted is { } q && GrowthQuestion(world.Families, q) is { } name)
+        {
+            _wanted = null;
+            _askedGrowth.Add(Key(name));
+            _questionFor = (q, name);
+            Note($"key family {q}: the child keeps tapping {name}; asking what it grows into");
+            var questionToken = _stop.Token;
+            _questionClock.Restart();
+            _growthQuestion = Task.Run(() => director.GrowthOfAsync(name, questionToken), questionToken);
             return;
         }
         var wanted = _wanted is { } w && world.Time - _wantedAskedAt >= WantedGap ? GrowthRequest(world.Families, w) : null;
@@ -261,6 +296,42 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
         return MayGrow(families, slot, existing) ? Grow(families, slot, existing) : null;
     }
 
+    /// <summary>The name to ask the next stage of for family <paramref name="slot"/>: null if it may not change, its
+    /// next stage is already known, or it was asked this play.</summary>
+    public string? GrowthQuestion(KeyFamilies families, int slot)
+    {
+        if (!KeyFamilies.CanRestyle(slot) || families.ChangedAt(slot) is null) return null;
+        var recipe = families[slot];
+        return IntoOf(recipe) is null && !_askedGrowth.Contains(Key(recipe.Name)) ? recipe.Name : null;
+    }
+
+    private void Finish(Task<string?> done)
+    {
+        var (slot, name) = _questionFor!.Value;
+        _growthQuestion = null;
+        _questionFor = null;
+        string? into = null;
+        try
+        {
+            into = done.Result;
+        }
+        catch (Exception e) when (e is AggregateException or OperationCanceledException)
+        {
+            AppLog.Warn("director", $"growth question about {name} failed", e);
+        }
+        if (into is null)
+        {
+            Note($"key family {slot}: no next stage for {name}");
+            return;
+        }
+        _learned[Key(name)] = into;
+        Note($"key family {slot}: {name} grows into {into}");
+        GrowthLearned?.Invoke(name, into);
+        // Ask for the grown form at once, so it can be ready while the child is still tapping.
+        _wanted = slot;
+        _wantedAskedAt = double.NegativeInfinity;
+    }
+
     private static List<string> Existing(KeyFamilies families) => families.All
         .Where((r, i) => !KeyFamilies.CanRestyle(i) || families.ChangedAt(i) is not null)
         .Select(r => PlainNames.GetValueOrDefault(r.Name, r.Name))
@@ -268,14 +339,14 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
         .ToList();
 
     private bool MayGrow(KeyFamilies families, int slot, IReadOnlyList<string> existing) =>
-        families[slot].GrowsInto is { } into && !GrowsBack(slot, families[slot].Name, into, existing)
+        IntoOf(families[slot]) is { } into && !GrowsBack(slot, families[slot].Name, into, existing)
         && !RealThingRules.GrowsBackwards(families[slot].Name, into)
         && _growthFailed.GetValueOrDefault((slot, Key(into))) < GrowthTries;
 
     private DirectorRequest Grow(KeyFamilies families, int slot, IReadOnlyList<string> existing)
     {
         var current = families[slot];
-        return new DirectorRequest(slot, current.Kind, current.Name, existing, current.GrowsInto,
+        return new DirectorRequest(slot, current.Kind, current.Name, existing, IntoOf(current),
             current.Kind == RecipeKind.Plant ? RealCategory.Plant : RealCategory.Animal, Been: Been(slot));
     }
 

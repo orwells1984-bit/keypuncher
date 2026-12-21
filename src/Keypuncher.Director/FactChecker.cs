@@ -364,6 +364,15 @@ public sealed class FactChecker(ILanguageModel model, PromptVariant? variant = n
         return second.Verdict == "unsure" ? first : second with { GrowsInto = first.GrowsInto };
     }
 
+    /// <summary>Whether a <paramref name="subject"/> really grows or turns into a <paramref name="into"/>: the first look
+    /// alone, always asked (a well-known name passes <see cref="CheckAsync"/> unasked, and its growth with it unconfirmed).</summary>
+    public async Task<bool> ConfirmGrowthAsync(string subject, string into, CancellationToken cancellationToken = default)
+    {
+        var (system, user) = FirstLook(subject, into);
+        var check = await AskAsync(system, user, cancellationToken);
+        return check.Verdict == "real" && check.GrowsIntoConfirmed;
+    }
+
     private async Task<FactCheck> AskAsync(string system, string prompt, CancellationToken cancellationToken)
     {
         var result = await model.GenerateJsonAsync(system, prompt, Schema, cancellationToken);

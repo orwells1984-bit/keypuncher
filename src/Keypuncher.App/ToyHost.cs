@@ -153,7 +153,10 @@ public sealed class ToyHost : IDisposable
         Director.Restyled += (_, recipe) => Engine.Show(recipe);
         // A child who keeps tapping one thing sees it grow; the director is asked for the grown form when nobody knows it.
         Engine.GrowthWanted += Director.WantGrowth;
+        // What the model names and the checker confirms a thing grows into, tapping can grow it into.
+        Director.GrowthLearned += Engine.LearnGrowth;
         Engine.Grew += (was, grown) => Story($"tapped {was.Name} until it grew into {grown.Name}");
+        Engine.YoungAppeared += recipe => Story($"tapped a grown-up {recipe.Name} until a young one appeared beside it");
         Story($"started; model {model} at {ollama}; pictures checked by {PictureCheckModel}");
         if (Engine.Settings.Director)
         {
