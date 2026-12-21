@@ -82,6 +82,9 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
     /// director, waiting for it, asked nothing for over three hours. A request is several calls (author, checker,
     /// another try), each with its own 90 s limit, so this is well past what a slow but working one takes.</summary>
     public TimeSpan GiveUpAfter { get; init; } = TimeSpan.FromMinutes(10);
+    /// <summary>A growth the child asked for by tapping goes ahead of the usual turn at most this often (seconds), so a
+    /// child tapping everything cannot keep the model from its other work.</summary>
+    public const double WantedGap = 60;
 
     /// <summary>Plain names for the built-in animals whose recipe names are shorthand.</summary>
     private static readonly Dictionary<string, string> PlainNames = new()
@@ -102,6 +105,8 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
     private (int Slot, Recipe Was)? _asked;
     private Scene? _sceneWas;
     private double? _familyDue, _sceneDue;
+    private int? _wanted;
+    private double _wantedAskedAt = double.NegativeInfinity;
     private int _stepsHere;
     private bool _lastWasScene;
     private readonly Stopwatch _familyClock = new(), _sceneClock = new();
@@ -126,6 +131,10 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
     /// <summary>Raised on the UI thread with a line for the log file: each request as it goes out, and each line of
     /// what came of it.</summary>
     public event Action<string>? Noted;
+
+    /// <summary>The child keeps tapping one of family <paramref name="slot"/>'s things: its growth into what it becomes
+    /// is asked for next, ahead of the usual turn (at most every <see cref="WantedGap"/> seconds), if it may grow.</summary>
+    public void WantGrowth(int slot) => _wanted = slot;
 
     /// <param name="world">The world whose families and scene change.</param>
     /// <param name="limits">How often each job comes round.</param>
@@ -155,10 +164,23 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
             _scene = Task.Run(() => scenes!.ProposeAsync(sceneRequest, sceneToken), sceneToken);
             return;
         }
-        if (world.Time < _familyDue) return;
+        var wanted = _wanted is { } w && world.Time - _wantedAskedAt >= WantedGap ? GrowthRequest(world.Families, w) : null;
+        _wanted = null;
+        if (wanted is null && world.Time < _familyDue) return;
 
-        _familyDue = world.Time + (limits.RestyleMinutes * 60);
-        var request = NextRequest(world.Families, world.Scene);
+        DirectorRequest? request;
+        if (wanted is not null)
+        {
+            // Out of turn: the usual turn keeps its time.
+            _wantedAskedAt = world.Time;
+            request = wanted;
+            Note($"key family {wanted.Slot}: the child keeps tapping {wanted.Current}");
+        }
+        else
+        {
+            _familyDue = world.Time + (limits.RestyleMinutes * 60);
+            request = NextRequest(world.Families, world.Scene);
+        }
         if (request is null) return;
         _asked = (request.Slot, world.Families[request.Slot]);
         _lastWasScene = false;
@@ -212,11 +234,7 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
         var slots = Enumerable.Range(0, families.Count).Where(KeyFamilies.CanRestyle).ToList();
         if (slots.Count == 0) return null;
 
-        var existing = families.All
-            .Where((r, i) => !KeyFamilies.CanRestyle(i) || families.ChangedAt(i) is not null)
-            .Select(r => PlainNames.GetValueOrDefault(r.Name, r.Name))
-            .Distinct()
-            .ToList();
+        var existing = Existing(families);
 
         // The family the child has used most goes first, so a change is one the child will see; ties at random.
         var invented = slots.Where(i => families.ChangedAt(i) is null).OrderBy(_ => _random.Next()).ToList();
@@ -228,16 +246,37 @@ public sealed class DirectorLoop(RealThingDirector director, Random? random = nu
 
         // A thing grows into what it becomes, unless that would go back to what the family was this play or copy
         // something already in the world: then it changes like any other.
-        var growing = slots.Where(i => families[i].GrowsInto is { } into && !GrowsBack(i, families[i].Name, into, existing)
-                && !RealThingRules.GrowsBackwards(families[i].Name, into)
-                && _growthFailed.GetValueOrDefault((i, Key(into))) < GrowthTries)
-            .OrderBy(i => families.ChangedAt(i)).ToList();
-        var pick = growing.Count > 0 ? growing[0] : slots.OrderBy(i => families.ChangedAt(i)).First();
-        var current = families[pick];
-        return growing.Count > 0 && current.GrowsInto is { } next
-            ? new DirectorRequest(pick, current.Kind, current.Name, existing, next, current.Kind == RecipeKind.Plant ? RealCategory.Plant : RealCategory.Animal,
-                Been: Been(pick))
-            : Ask(pick, current.Kind, current.Name, existing, scene);
+        var growing = slots.Where(i => MayGrow(families, i, existing)).OrderBy(i => families.ChangedAt(i)).ToList();
+        if (growing.Count > 0) return Grow(families, growing[0], existing);
+        var pick = slots.OrderBy(i => families.ChangedAt(i)).First();
+        return Ask(pick, families[pick].Kind, families[pick].Name, existing, scene);
+    }
+
+    /// <summary>The request for family <paramref name="slot"/> to grow into what it becomes; null if it may not
+    /// (nothing to grow into, it would grow back, or this growth was refused <see cref="GrowthTries"/> times).</summary>
+    public DirectorRequest? GrowthRequest(KeyFamilies families, int slot)
+    {
+        if (!KeyFamilies.CanRestyle(slot) || families.ChangedAt(slot) is null) return null;
+        var existing = Existing(families);
+        return MayGrow(families, slot, existing) ? Grow(families, slot, existing) : null;
+    }
+
+    private static List<string> Existing(KeyFamilies families) => families.All
+        .Where((r, i) => !KeyFamilies.CanRestyle(i) || families.ChangedAt(i) is not null)
+        .Select(r => PlainNames.GetValueOrDefault(r.Name, r.Name))
+        .Distinct()
+        .ToList();
+
+    private bool MayGrow(KeyFamilies families, int slot, IReadOnlyList<string> existing) =>
+        families[slot].GrowsInto is { } into && !GrowsBack(slot, families[slot].Name, into, existing)
+        && !RealThingRules.GrowsBackwards(families[slot].Name, into)
+        && _growthFailed.GetValueOrDefault((slot, Key(into))) < GrowthTries;
+
+    private DirectorRequest Grow(KeyFamilies families, int slot, IReadOnlyList<string> existing)
+    {
+        var current = families[slot];
+        return new DirectorRequest(slot, current.Kind, current.Name, existing, current.GrowsInto,
+            current.Kind == RecipeKind.Plant ? RealCategory.Plant : RealCategory.Animal, Been: Been(slot));
     }
 
     /// <summary>Whether family <paramref name="slot"/>, now <paramref name="now"/>, growing into <paramref name="into"/>

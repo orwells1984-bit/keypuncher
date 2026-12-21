@@ -67,6 +67,17 @@ public sealed class World
         return entity;
     }
 
+    /// <summary>Puts <paramref name="next"/> where <paramref name="old"/> was: a thing that has grown into what it
+    /// becomes. The old one goes at once, the new one counts as just born, so it is drawn afresh and the cap pushes it
+    /// out last.</summary>
+    public Entity Replace(Entity old, Entity next)
+    {
+        _live.Remove(old);
+        Add(next);
+        UpdateAwake();
+        return next;
+    }
+
     public void Tick(double dt)
     {
         Time += dt;
