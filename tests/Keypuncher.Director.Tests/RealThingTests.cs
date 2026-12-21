@@ -289,6 +289,28 @@ public class RealThingTests
         Assert.Equal("rowing boat", boat.Recipe!.Name);
     }
 
+    [Fact]
+    public async Task A_bare_no_does_not_overrule_a_thing_that_lives_in_just_such_places()
+    {
+        // On 2026-12-21 a fennec fox was "Africa, Dry", the Sahara "Africa, Dry", and still turned down there.
+        static string Answer(string[] continents, string[] climates) => JsonSerializer.Serialize(new
+        {
+            placeContinent = "Africa", placeClimate = "Dry", thingContinents = continents, thingClimates = climates, thingElements = new[] { "Land" },
+        });
+        var no = Verdict("no");
+        var sahara = CreatureFamily with { Category = RealCategory.Animal, Here = "at Sahara, Africa", Place = "that really lives at Sahara, Africa", Landscape = Landscape.Desert };
+
+        var addax = new ScriptedModel(Check("a desert antelope", "real"), Answer(["Africa"], ["Dry"]), no);
+        var taken = await new RealThingDirector(new ScriptedModel(Pick("addax", "Animal", "Blob")), new FactChecker(addax) { TrustWellKnown = false }).ProposeAsync(sahara);
+        Assert.Equal("addax", taken.Recipe!.Name);
+        Assert.Equal(2, addax.Prompts.Count);   // the found-here question was not asked at all
+
+        // A thing of many climates is still asked, and its "no" still counts.
+        var broad = new ScriptedModel(Check("a wild dog", "real"), Answer(["Africa", "Asia", "Europe"], ["Dry", "Temperate"]), no);
+        var refused = await new RealThingDirector(new ScriptedModel(Pick("golden jackal", "Animal", "Blob")), new FactChecker(broad) { TrustWellKnown = false }).ProposeAsync(sahara);
+        Assert.Equal("checker: not found at Sahara, Africa", refused.Attempts[0].Refused);
+    }
+
     /// <summary>On 2026-11-22 a "ferry used by tourists to cross the Reynisfjara cliffs" went in at a beach with no
     /// harbour: a well-known vehicle passed unasked. Now it is asked whether people use one there, and only "no" refuses.</summary>
     [Fact]

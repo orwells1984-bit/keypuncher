@@ -60,6 +60,31 @@ public sealed class SessionRecorderTests : IDisposable
         }
     }
 
+    [Fact]
+    public void A_screen_that_turns_starts_a_new_file_at_its_new_shape()
+    {
+        // On 2026-12-21 the phone woke upright and the whole play's video came out stretched tall.
+        using var tall = SKSurface.Create(new SKImageInfo(360, 640));
+        using var wide = SKSurface.Create(new SKImageInfo(640, 360));
+        using (var recorder = new SessionRecorder(_dir, "play", () => new DateTime(2026, 12, 21, 11, 2, 0)))
+        {
+            recorder.Offer(tall, 360, 640, 0);
+            Thread.Sleep(100);
+            for (var t = 0.25; t < 1; t += 0.25)
+            {
+                recorder.Offer(wide, 640, 360, t);
+                Thread.Sleep(50);
+            }
+        }
+        var files = Directory.GetFiles(_dir).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal([Path.Combine(_dir, "play-2026-12-21-110200-2.avi"), Path.Combine(_dir, "play-2026-12-21-110200.avi")], files);
+        var upright = File.ReadAllBytes(files[1]);
+        Assert.True(BitConverter.ToInt32(upright, 68) > BitConverter.ToInt32(upright, 64));
+        var turned = File.ReadAllBytes(files[0]);
+        Assert.Equal(SessionRecorder.Width, BitConverter.ToInt32(turned, 64));
+        Assert.Equal(540, BitConverter.ToInt32(turned, 68));
+    }
+
     private static string Ascii(byte[] bytes, int at) => Encoding.ASCII.GetString(bytes, at, 4);
 
     private static int IndexOf(byte[] bytes, string fourcc) => bytes.AsSpan().IndexOf(Encoding.ASCII.GetBytes(fourcc));
