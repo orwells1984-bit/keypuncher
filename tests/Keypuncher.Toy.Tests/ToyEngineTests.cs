@@ -1239,8 +1239,96 @@ public sealed class ToyEngineTests : IDisposable
             StepEngine(engine, 1);
             engine.OnTouch(0.5, 0.4, 1);
         }
-        Assert.Same(frog, Assert.Single(Things(engine)).Recipe);
+        // It is grown up now, so staying with it brings young ones beside it, and it stays a frog.
+        Assert.All(Things(engine), t => Assert.Same(frog, t.Recipe));
+        Assert.Equal(1 + ToyEngine.MostYoung, Things(engine).Count());
         Assert.Single(grew);
+    }
+
+    [Fact]
+    public void A_young_thing_in_the_growth_book_grows_without_the_model_saying_so()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        var slot = Enumerable.Range(0, engine.World.Families.Count).First(KeyFamilies.CanRestyle);
+        var acorn = engine.World.Families[slot] with { Name = "acorn", GrowsInto = null };
+        var oak = engine.World.Families[slot] with { Name = "oak tree", GrowsInto = null };
+        Assert.True(engine.World.Families.Restyle(slot, oak, 1));
+        engine.World.Add(new Entity { Id = engine.World.NextId(), Role = EntityRole.Thing, Recipe = acorn, X = 0.5, Y = 0.4, Born = 0 });
+        for (var tap = 1; tap <= ToyEngine.TapsToGrow; tap++)
+        {
+            engine.OnTouch(0.5, 0.4, 1);
+            StepEngine(engine, 1);
+        }
+        Assert.Same(oak, Assert.Single(Things(engine)).Recipe);
+    }
+
+    [Fact]
+    public void A_thing_with_no_known_next_stage_asks_at_the_third_tap_and_grows_once_it_is_learned()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        var slot = Enumerable.Range(0, engine.World.Families.Count).First(KeyFamilies.CanRestyle);
+        var nymph = engine.World.Families[slot] with { Name = "mayfly nymph", GrowsInto = null };
+        var mayfly = nymph with { Name = "mayfly" };
+        Assert.True(engine.World.Families.Restyle(slot, nymph, 1));
+        engine.World.Add(new Entity { Id = engine.World.NextId(), Role = EntityRole.Thing, Recipe = nymph, X = 0.5, Y = 0.4, Born = 0 });
+        var wanted = new List<int>();
+        engine.GrowthWanted += wanted.Add;
+        for (var tap = 1; tap <= ToyEngine.AskGrowthAtTap; tap++)
+        {
+            engine.OnTouch(0.5, 0.4, 1);
+            StepEngine(engine, 1);
+        }
+        Assert.Equal([slot], wanted);
+
+        // The director learns it and brings the grown form; the next row of taps grows the nymph.
+        engine.LearnGrowth("mayfly nymph", "mayfly");
+        Assert.True(engine.World.Families.Restyle(slot, mayfly, 2));
+        StepEngine(engine, ToyEngine.GrowRowSeconds + 1);
+        for (var tap = 1; tap <= ToyEngine.TapsToGrow; tap++)
+        {
+            engine.OnTouch(0.5, 0.4, 1);
+            StepEngine(engine, 1);
+        }
+        Assert.Same(mayfly, Assert.Single(Things(engine)).Recipe);
+    }
+
+    [Fact]
+    public void A_grown_up_thing_tapped_long_enough_gets_a_small_young_one_beside_it_and_at_most_two()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        var slot = Enumerable.Range(0, engine.World.Families.Count).First(KeyFamilies.CanRestyle);
+        var bear = engine.World.Families[slot] with { Name = "brown bear", GrowsInto = null };
+        Assert.True(engine.World.Families.Restyle(slot, bear, 1));
+        var parent = engine.World.Add(new Entity { Id = engine.World.NextId(), Role = EntityRole.Thing, Recipe = bear, X = 0.5, Y = 0.4, Born = 0, Scale = 1 });
+        var appeared = 0;
+        engine.YoungAppeared += _ => appeared++;
+        for (var tap = 1; tap < ToyEngine.TapsToGrow; tap++)
+        {
+            engine.OnTouch(0.5, 0.4, 1);
+            StepEngine(engine, 1);
+        }
+        Assert.Single(Things(engine));
+        engine.OnTouch(0.5, 0.4, 1);
+        var young = Assert.Single(Things(engine), t => t != parent);
+        Assert.Same(bear, young.Recipe);
+        Assert.Equal(ToyEngine.YoungScale, young.Scale, 3);
+        Assert.NotEqual(parent.X, young.X);
+
+        for (var tap = 0; tap < ToyEngine.TapsToGrow * 4; tap++)
+        {
+            StepEngine(engine, 1);
+            engine.OnTouch(0.5, 0.4, 1);
+        }
+        Assert.Equal(1 + ToyEngine.MostYoung, Things(engine).Count());
+        Assert.Equal(ToyEngine.MostYoung, appeared);
+
+        // A young one has none of its own.
+        for (var tap = 0; tap < ToyEngine.TapsToGrow * 2; tap++)
+        {
+            StepEngine(engine, 1);
+            engine.OnTouch(young.X, young.Y, 1);
+        }
+        Assert.Equal(1 + ToyEngine.MostYoung, Things(engine).Count());
     }
 
     [Fact]

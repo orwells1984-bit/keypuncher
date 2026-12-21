@@ -111,6 +111,12 @@ public sealed class ToyEngine
     private (long Id, string Into, double At)? _waitingToGrow;
     /// <summary>What each thing that grew this run was before (slugs), so nothing grows back into what it was.</summary>
     private readonly Dictionary<long, List<string>> _grewFrom = [];
+    /// <summary>Next stages the director learned this run (by slug of the young thing), as <see cref="LearnGrowth"/> gives them.</summary>
+    private readonly Dictionary<string, string> _learnedGrowth = [];
+    /// <summary>The young ones that appeared beside each grown-up thing tapped long enough (by the parent's id), and
+    /// the ids of those young ones, which have none of their own.</summary>
+    private readonly Dictionary<long, int> _youngOf = [];
+    private readonly HashSet<long> _young = [];
     /// <summary>The things the director chose this run, by slug, so a grown form stays known after its family moves on.</summary>
     private readonly Dictionary<string, Recipe> _chosen = [];
     private readonly DeadKeyComposer _composer = new();
@@ -203,6 +209,9 @@ public sealed class ToyEngine
     /// <summary>Raised with a key family's slot when a child keeps tapping one of its things and what it grows into
     /// is not known yet: the director should ask for that growth next.</summary>
     public event Action<int>? GrowthWanted;
+
+    /// <summary>A young one appeared beside a grown-up thing the child kept tapping (<see cref="YoungBeside"/>).</summary>
+    public event Action<Recipe>? YoungAppeared;
 
     /// <summary>Raised when a tapped thing has grown in place: what it was and what it is now. For the log.</summary>
     public event Action<Recipe, Recipe>? Grew;
@@ -441,15 +450,31 @@ public sealed class ToyEngine
         if (!NameOnTap(thing, recipe, slug) && !soft) MaybeCall(recipe, x, CallChance);
     }
 
+    /// <summary>The director learned that <paramref name="name"/> grows into <paramref name="into"/> (the model named
+    /// it and the checker confirmed it), so taps can grow it.</summary>
+    public void LearnGrowth(string name, string into) => _learnedGrowth[Slugs.For(name)] = into;
+
+    /// <summary>What <paramref name="recipe"/> grows into next, if anyone knows: its pick said so and the checker
+    /// confirmed it, the director learned it this run, or it is in the <see cref="GrowthBook"/>.</summary>
+    public string? IntoOf(Recipe recipe) =>
+        recipe.GrowsInto ?? _learnedGrowth.GetValueOrDefault(Slugs.For(recipe.Name)) ?? GrowthBook.Of(recipe.Name);
+
     /// <summary>Counts taps in a row on one thing; the <see cref="TapsToGrow"/>th moves it one step along its own
-    /// growth, to the grown form the director's checker confirmed (a recipe's <see cref="Recipe.GrowsInto"/> is only
-    /// kept when it did), and never back to something it was. Returns whether it grew.</summary>
+    /// growth (<see cref="IntoOf"/>), and never back to something it was. A thing with no next stage known has the
+    /// director asked for one at the <see cref="AskGrowthAtTap"/>th tap; a grown-up one gets a young one beside it at
+    /// the <see cref="TapsToGrow"/>th (<see cref="YoungBeside"/>). Returns whether the tap did either.</summary>
     private bool TapToGrow(Entity thing, Recipe recipe)
     {
         var now = _world.Time;
         var taps = _growRow is { } row && row.Id == thing.Id && now - row.At <= GrowRowSeconds ? row.Taps + 1 : 1;
         _growRow = (thing.Id, taps, now);
-        if (recipe.GrowsInto is not { } into || GrowsBack(thing, recipe, into)) return false;
+        if (IntoOf(recipe) is not { } into || GrowsBack(thing, recipe, into))
+        {
+            if (taps == AskGrowthAtTap) AskForGrowth(recipe);
+            if (taps < TapsToGrow) return false;
+            _growRow = null;
+            return YoungBeside(thing, recipe);
+        }
         var grown = GrownForm(into);
         if (grown is null && taps == AskGrowthAtTap) AskForGrowth(recipe);
         if (taps < TapsToGrow) return false;
@@ -462,6 +487,38 @@ public sealed class ToyEngine
         AskForGrowth(recipe);
         _waitingToGrow = (thing.Id, Slugs.For(into), now);
         return false;
+    }
+
+    /// <summary>The most young ones that appear beside one grown-up thing.</summary>
+    public const int MostYoung = 2;
+    /// <summary>How big a young one is beside its grown-up, as a part of it.</summary>
+    public const double YoungScale = 0.55;
+
+    /// <summary>A grown-up thing tapped long enough to grow, that has no next stage, gets a young one of its kind
+    /// beside it (a calf by the cow, a seedling by the oak), smaller, with a sparkle and a higher note; at most
+    /// <see cref="MostYoung"/> each, and a young one has none. Most things a child meets are grown up already, so
+    /// staying with one still brings something. Returns whether one appeared.</summary>
+    private bool YoungBeside(Entity parent, Recipe recipe)
+    {
+        if (_young.Contains(parent.Id) || _youngOf.GetValueOrDefault(parent.Id) >= MostYoung || IsAsleep) return false;
+        var side = _youngOf.GetValueOrDefault(parent.Id) == 0 == (parent.X < 0.5) ? 1 : -1;
+        var x = Math.Clamp(parent.X + (side * 0.07), 0.03, 0.97);
+        // A plant's young one stands on the same ground; an animal's at its feet.
+        var y = recipe.Kind == RecipeKind.Plant ? parent.Y : Math.Min(parent.Y + 0.03, 0.97);
+        // Where the toy has the young one as a thing of its own (a lamb for the sheep), that is what appears;
+        // otherwise a small one of the same kind.
+        var born = GrowthBook.YoungOf(recipe.Name) is { } name && GrownForm(name) is { } own ? own : recipe;
+        var young = _world.Add(new Entity
+        {
+            Id = _world.NextId(), Role = EntityRole.Thing, Recipe = born, X = x, Y = y,
+            Born = _world.Time, Scale = parent.Scale * YoungScale, Phase = _random.NextDouble(),
+        });
+        _youngOf[parent.Id] = _youngOf.GetValueOrDefault(parent.Id) + 1;
+        _young.Add(young.Id);
+        SpawnEffect(BuiltInRecipes.Sparkle, x, y, 0.6, 1.0);
+        PlayNote(recipe.Voice, Notes.Parse(recipe.Voice.Root) + 12, 0.5, x);
+        YoungAppeared?.Invoke(born);
+        return true;
     }
 
     private bool GrowsBack(Entity thing, Recipe recipe, string into)

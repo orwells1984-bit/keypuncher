@@ -254,6 +254,9 @@ public static class RealThingRules
     /// <summary>What a model writes when it means no life stage.</summary>
     private static readonly HashSet<string> Nothing = ["null", "none", "nothing", "n/a", "na", "no", "-"];
 
+    /// <summary>Whether a tidied answer names a life stage at all, not "none" or nothing.</summary>
+    public static bool MeansAStage(string tidy) => tidy.Length > 0 && !Nothing.Contains(tidy);
+
     /// <summary>Names that have a shape of their own; a pick by that name is drawn with it whatever the model chose.</summary>
     private static readonly Dictionary<string, Shape> OwnShapes = new(StringComparer.Ordinal)
     {

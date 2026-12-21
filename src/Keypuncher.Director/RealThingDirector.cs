@@ -48,6 +48,43 @@ public sealed class RealThingDirector(ILanguageModel author, FactChecker checker
 
     public string ModelName => author.ModelName;
 
+    private static readonly System.Text.Json.JsonElement GrowthSchema = System.Text.Json.JsonDocument.Parse("""
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["growsInto"],
+          "properties": { "growsInto": { "type": "string" } }
+        }
+        """).RootElement;
+
+    private const string GrowthSystem = """
+        You know how real animals and plants change as they grow, for a picture toy used by a baby. Answer only with
+        real things by their ordinary English names in small letters, never anything made up.
+        """;
+
+    /// <summary>The prompt that asks what a thing grows into next.</summary>
+    public static string GrowthPrompt(string name) =>
+        $"""
+        What does a {name} grow or turn into next, as it gets older? Give the ordinary name of the very next real
+        stage of its life, as a child would be told it: a tadpole grows into a frog, an acorn into an oak tree, a lamb
+        into a sheep, a caterpillar into a butterfly. Answer "none" if a {name} is already grown up.
+        """;
+
+    /// <summary>What a <paramref name="name"/> grows into next, asked of the author and confirmed by the checker; null
+    /// if it is grown up, the answer breaks the growth rules (a rename, going backwards, an odd name) or the checker
+    /// does not confirm it. Asked when the child keeps tapping a thing whose next stage nobody knows (2026-12-21: ten
+    /// taps on each of a dozen things and nothing grew, because none had one stored).</summary>
+    public async Task<string?> GrowthOfAsync(string name, CancellationToken cancellationToken = default)
+    {
+        var result = await author.GenerateJsonAsync(GrowthSystem, GrowthPrompt(name), GrowthSchema, cancellationToken);
+        if (result.Json?.RootElement is not { ValueKind: System.Text.Json.JsonValueKind.Object } answer
+            || !answer.TryGetProperty("growsInto", out var g) || g.ValueKind != System.Text.Json.JsonValueKind.String) return null;
+        var into = RealThingRules.Tidy(g.GetString() ?? "");
+        if (!RealThingRules.MeansAStage(into) || RealThingRules.Renames(name, into) || RealThingRules.NameProblem(into) is not null
+            || RealThingRules.GrowsBackwards(name, into)) return null;
+        return await checker.ConfirmGrowthAsync(RealThingRules.Tidy(name), into, cancellationToken) ? into : null;
+    }
+
     public async Task<DirectorOutcome> ProposeAsync(DirectorRequest request, CancellationToken cancellationToken = default)
     {
         var started = DateTime.UtcNow;

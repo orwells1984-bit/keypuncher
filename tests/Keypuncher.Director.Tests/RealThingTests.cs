@@ -532,6 +532,61 @@ public class RealThingTests
         Assert.Equal(before + 1, world.Families.Restyled().Count());
     }
 
+    private static string Grows(string into) => JsonSerializer.Serialize(new { growsInto = into });
+
+    /// <summary>2026-12-21 on the phone: ten taps on each of a dozen things and nothing grew, because no thing had a
+    /// next stage stored and nobody asked for one.</summary>
+    [Fact]
+    public async Task What_a_thing_grows_into_is_asked_of_the_author_and_must_be_confirmed()
+    {
+        static RealThingDirector Director(string answer, string growsInto) =>
+            new(new ScriptedModel(Grows(answer)), new FactChecker(new ScriptedModel(Check("a young insect", "real", growsInto: growsInto))));
+
+        Assert.Equal("beetle", await Director("Beetle", "true").GrowthOfAsync("grub"));
+        Assert.Null(await Director("beetle", "false").GrowthOfAsync("grub"));      // the checker does not confirm it
+        Assert.Null(await Director("none", "true").GrowthOfAsync("brown bear"));            // grown up already
+        Assert.Null(await Director("adult mayfly nymph", "true").GrowthOfAsync("mayfly nymph"));   // the same thing renamed
+        Assert.Null(await Director("acorn", "true").GrowthOfAsync("oak tree"));             // backwards
+    }
+
+    [Fact]
+    public async Task A_thing_the_child_keeps_tapping_is_asked_what_it_grows_into_once_then_for_its_grown_form()
+    {
+        var world = new World();
+        var slot = Enumerable.Range(0, world.Families.Count).First(i => KeyFamilies.CanRestyle(i) && world.Families[i].Kind == RecipeKind.Creature);
+        world.Families.Restyle(slot, world.Families[slot] with { Name = "grub", GrowsInto = null }, 0);
+        var author = new ScriptedModel(Grows("beetle"), Pick("beetle", "Animal", "Blob"));
+        var checker = new ScriptedModel(Check("a young insect", "real", growsInto: "true"), Check("an insect", "real"));
+        using var loop = new DirectorLoop(new RealThingDirector(author, new FactChecker(checker)), creatureCategories: [RealCategory.Animal]);
+        var learned = new List<string>();
+        loop.GrowthLearned += (name, into) => learned.Add($"{name}>{into}");
+        Assert.Equal("grub", loop.GrowthQuestion(world.Families, slot));
+
+        loop.WantGrowth(slot);
+        loop.Update(world, Every(10), enabled: true);
+        Assert.True(loop.Busy);
+        await Settle(loop, world);
+        Assert.Equal(["grub>beetle"], learned);
+        Assert.Null(loop.GrowthQuestion(world.Families, slot));   // asked once a play
+
+        // The grown form is asked for at once, out of turn.
+        loop.Update(world, Every(10), enabled: true);
+        await Settle(loop, world);
+        Assert.Equal("beetle", world.Families[slot].Name);
+        Assert.Contains("beetle", author.Prompts[1]);
+    }
+
+    [Fact]
+    public void A_thing_in_the_growth_book_needs_no_question()
+    {
+        var world = new World();
+        var slot = Enumerable.Range(0, world.Families.Count).First(i => KeyFamilies.CanRestyle(i) && world.Families[i].Kind == RecipeKind.Creature);
+        world.Families.Restyle(slot, world.Families[slot] with { Name = "tadpole", GrowsInto = null }, 0);
+        using var loop = new DirectorLoop(new RealThingDirector(new BrokenModel(), new FactChecker(new BrokenModel())));
+        Assert.Null(loop.GrowthQuestion(world.Families, slot));
+        Assert.Equal("frog", loop.GrowthRequest(world.Families, slot)!.GrowInto);
+    }
+
     [Fact]
     public async Task A_growth_that_keeps_coming_to_nothing_is_not_asked_for_again_this_play()
     {
