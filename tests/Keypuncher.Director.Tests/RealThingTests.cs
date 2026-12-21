@@ -311,6 +311,23 @@ public class RealThingTests
         Assert.Equal("checker: not found at Sahara, Africa", refused.Attempts[0].Refused);
     }
 
+    /// <summary>PR 107 let a bitter orange into Bialowieza Forest: "Europe, Temperate" alone made it a specialist.
+    /// Only a narrow climate (Dry, Cold, Polar) does.</summary>
+    [Theory]
+    [InlineData("Dry", true)]
+    [InlineData("Cold", true)]
+    [InlineData("Polar", true)]
+    [InlineData("Temperate", false)]
+    [InlineData("Tropical", false)]
+    public void Only_a_narrow_climate_makes_a_specialist(string climate, bool specialist)
+    {
+        var answer = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            placeContinent = "Europe", placeClimate = climate, thingContinents = new[] { "Europe" }, thingClimates = new[] { climate }, thingElements = new[] { "Land" },
+        })).RootElement;
+        Assert.Equal(specialist, FactChecker.Specialist(answer));
+    }
+
     /// <summary>On 2026-11-22 a "ferry used by tourists to cross the Reynisfjara cliffs" went in at a beach with no
     /// harbour: a well-known vehicle passed unasked. Now it is asked whether people use one there, and only "no" refuses.</summary>
     [Fact]

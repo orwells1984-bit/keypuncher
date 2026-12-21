@@ -188,13 +188,18 @@ public sealed class FactChecker(ILanguageModel model, PromptVariant? variant = n
     /// <summary>Whether a found-there answer that fits names the place's climate as the thing's only one, on at most
     /// two continents: a thing that lives in just such places. Then a plain "no" from <see cref="FoundHereAsync"/>
     /// contradicts the model's own answer and is not taken: on 2026-12-21 a fennec fox was "Africa, Dry" and the
-    /// Sahara "Africa, Dry", and still turned down there. A thing found in many climates and continents is still
-    /// asked, as the bitter orange in Poland (2026-12-04) shows it must be.</summary>
+    /// Sahara "Africa, Dry", and still turned down there. Only the narrow climates count (Dry, Cold, Polar):
+    /// "Temperate" and "Tropical" cover places as unlike as Poland and an orange grove, so a thing found in just one
+    /// of those, or in many climates and continents, is still asked, as the bitter orange in Poland (2026-12-04)
+    /// shows it must be.</summary>
+    private static readonly HashSet<string?> NarrowClimates = ["Dry", "Cold", "Polar"];
+
     public static bool Specialist(JsonElement? answer)
     {
         if (answer is not { ValueKind: JsonValueKind.Object } a || !Fits(answer)) return false;
         static int Count(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v.GetArrayLength() : 0;
-        return Count(a, "thingClimates") == 1 && Count(a, "thingContinents") <= 2;
+        return Count(a, "thingClimates") == 1 && Count(a, "thingContinents") <= 2
+            && a.TryGetProperty("placeClimate", out var c) && c.ValueKind == JsonValueKind.String && NarrowClimates.Contains(c.GetString());
     }
 
     /// <summary>Whether a found-there answer fits: continent and climate as <see cref="Fits(JsonElement?)"/>, and the
