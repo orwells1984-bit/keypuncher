@@ -172,10 +172,29 @@ public sealed class FactChecker(ILanguageModel model, PromptVariant? variant = n
     /// the place's continent and climate must both be among the thing's, and where the scene's
     /// <paramref name="landscape"/> is known, the thing's element must fit it (<see cref="Habitat"/>): no shark at a
     /// lake. <paramref name="shape"/> is how the pick is drawn, which settles the element for the sea shapes. No answer is a no.</summary>
-    public async Task<bool> FitsAsync(string subject, RealCategory category, string here, Landscape? landscape = null, Shape? shape = null, CancellationToken cancellationToken = default)
+    public async Task<bool> FitsAsync(string subject, RealCategory category, string here, Landscape? landscape = null, Shape? shape = null, CancellationToken cancellationToken = default) =>
+        (await FitAsync(subject, category, here, landscape, shape, cancellationToken)).Fits;
+
+    /// <summary>As <see cref="FitsAsync"/>, and whether the answer makes the thing a specialist of just such a place
+    /// (<see cref="Specialist"/>), whose found-here "no" is not to be believed.</summary>
+    public async Task<(bool Fits, bool Specialist)> FitAsync(string subject, RealCategory category, string here, Landscape? landscape = null, Shape? shape = null, CancellationToken cancellationToken = default)
     {
         var result = await model.GenerateJsonAsync(System, FitPrompt(subject, category, here), FitSchema, cancellationToken);
-        return Fits(result.Json?.RootElement, landscape, subject, shape);
+        var answer = result.Json?.RootElement;
+        var fits = Fits(answer, landscape, subject, shape);
+        return (fits, fits && Specialist(answer));
+    }
+
+    /// <summary>Whether a found-there answer that fits names the place's climate as the thing's only one, on at most
+    /// two continents: a thing that lives in just such places. Then a plain "no" from <see cref="FoundHereAsync"/>
+    /// contradicts the model's own answer and is not taken: on 2026-12-21 a fennec fox was "Africa, Dry" and the
+    /// Sahara "Africa, Dry", and still turned down there. A thing found in many climates and continents is still
+    /// asked, as the bitter orange in Poland (2026-12-04) shows it must be.</summary>
+    public static bool Specialist(JsonElement? answer)
+    {
+        if (answer is not { ValueKind: JsonValueKind.Object } a || !Fits(answer)) return false;
+        static int Count(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v.GetArrayLength() : 0;
+        return Count(a, "thingClimates") == 1 && Count(a, "thingContinents") <= 2;
     }
 
     /// <summary>Whether a found-there answer fits: continent and climate as <see cref="Fits(JsonElement?)"/>, and the

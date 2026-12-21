@@ -235,6 +235,8 @@ public static class RealThingRules
             words.UnionWith(PlaceWords(raw));
             // "Tuscany" makes "tuscan", which the endings in PlaceWords do not.
             if (w.EndsWith('y') && w.Length >= 6) words.Add(w[..^1]);
+            // "Cotswolds" makes "cotswold": on 2026-12-21 a "cotswold fox" passed as real at the Cotswolds.
+            if (w.EndsWith('s') && !w.EndsWith("ss") && w.Length >= 6) words.Add(w[..^1]);
         }
         words.ExceptWith(OrdinarySiteWords);
         return words;

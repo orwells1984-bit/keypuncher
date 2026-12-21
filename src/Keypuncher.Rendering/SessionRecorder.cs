@@ -31,6 +31,7 @@ public sealed class SessionRecorder : IDisposable
     private long _offered;
     private int _owed;
     private MjpegAviWriter? _writer;
+    private (int Width, int Height) _size;
 
     /// <param name="prefix">Starts each file's name: "test" for test mode, "play" for a child's play.</param>
     public SessionRecorder(string folder, string prefix = "test", Func<DateTime>? clock = null)
@@ -113,10 +114,15 @@ public sealed class SessionRecorder : IDisposable
         try
         {
             using var data = frame.Encode(SKEncodedImageFormat.Jpeg, 72);
-            if (_writer is null || _writer.Length > MaxFileBytes)
+            // A screen that turns changes the frame's shape; an AVI keeps one size, so a new file starts. On 2026-12-21
+            // the phone woke upright, the file took that size, and the rest of the play came out stretched tall.
+            if (_writer is null || _writer.Length > MaxFileBytes || _size != (frame.Width, frame.Height))
             {
+                _size = (frame.Width, frame.Height);
                 _writer?.Dispose();
-                CurrentFile = Path.Combine(_folder, $"{_prefix}-{_clock():yyyy-MM-dd-HHmmss}.avi");
+                var name = $"{_prefix}-{_clock():yyyy-MM-dd-HHmmss}";
+                CurrentFile = Path.Combine(_folder, name + ".avi");
+                for (var n = 2; File.Exists(CurrentFile); n++) CurrentFile = Path.Combine(_folder, $"{name}-{n}.avi");
                 _writer = new MjpegAviWriter(CurrentFile, frame.Width, frame.Height, Fps);
                 Log.Info("recording", $"recording to {CurrentFile} ({frame.Width}×{frame.Height}, {Fps} frames a second)");
             }

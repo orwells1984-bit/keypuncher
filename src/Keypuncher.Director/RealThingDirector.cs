@@ -190,8 +190,8 @@ public sealed class RealThingDirector(ILanguageModel author, FactChecker checker
 
             // Real, but it must also belong where the scene is.
             if (request.Here is { } here && request.GrowInto is null && filedAs is RealCategory.Animal or RealCategory.Plant
-                && (!await checker.FitsAsync(pick.Subject, filedAs, here, request.Landscape, pick.Shape, cancellationToken)
-                    || !await checker.FoundHereAsync(pick.Subject, filedAs, here, cancellationToken)))
+                && await checker.FitAsync(pick.Subject, filedAs, here, request.Landscape, pick.Shape, cancellationToken) is var (fits, specialist)
+                && (!fits || (!specialist && !await checker.FoundHereAsync(pick.Subject, filedAs, here, cancellationToken))))
             {
                 attempts.Add(new DirectorAttempt(pick.Subject, pick.Fact, $"checker: not found {here}", check)
                 {
