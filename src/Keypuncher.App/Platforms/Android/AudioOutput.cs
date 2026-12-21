@@ -26,7 +26,7 @@ public sealed class AudioOutput : IDisposable
             Log.Info("audio", $"the phone's own sound runs at {rate} Hz, not {Mixer.SampleRate}; Android resamples, and the fast path may not be given");
 
         (_track, _shorts) = Open(Android.Media.Encoding.PcmFloat, latencyMilliseconds, burstFrames);
-        if (OperatingSystem.IsAndroidVersionAtLeast(26) && _track.PerformanceMode != AudioTrackPerformanceMode.LowLatency)
+        if (_track.PerformanceMode != AudioTrackPerformanceMode.LowLatency)
         {
             var (track16, _) = Open(Android.Media.Encoding.Pcm16bit, latencyMilliseconds, burstFrames);
             if (track16.PerformanceMode == AudioTrackPerformanceMode.LowLatency)
@@ -41,9 +41,9 @@ public sealed class AudioOutput : IDisposable
                 track16.Dispose();
             }
         }
-        var bufferFrames = OperatingSystem.IsAndroidVersionAtLeast(24) ? _track.BufferSizeInFrames : latencyMilliseconds * Mixer.SampleRate / 1000;
+        var bufferFrames = _track.BufferSizeInFrames;
         LatencyMilliseconds = bufferFrames * 1000 / Mixer.SampleRate;
-        LowLatency = OperatingSystem.IsAndroidVersionAtLeast(26) && _track.PerformanceMode == AudioTrackPerformanceMode.LowLatency;
+        LowLatency = _track.PerformanceMode == AudioTrackPerformanceMode.LowLatency;
         Log.Info("audio", $"sound: {(_shorts ? "16-bit" : "float")}, {LatencyMilliseconds} ms buffer, "
             + (LowLatency ? "on Android's low-latency path" : "on the normal path (no low-latency track)")
             + (burstFrames is { } b ? $"; the phone mixes {b} frames at a time" : ""));
@@ -104,7 +104,7 @@ public sealed class AudioOutput : IDisposable
             .SetAudioFormat(format)!
             .SetBufferSizeInBytes(bufferBytes)!
             .SetTransferMode(AudioTrackMode.Stream)!;
-        if (OperatingSystem.IsAndroidVersionAtLeast(26)) builder.SetPerformanceMode(AudioTrackPerformanceMode.LowLatency);
+        builder.SetPerformanceMode(AudioTrackPerformanceMode.LowLatency);
         var track = builder.Build()!;
         if (track.State != AudioTrackState.Initialized)
         {

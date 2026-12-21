@@ -19,7 +19,7 @@ public sealed class ParentPage : ContentPage
 {
     private readonly ToyHost _host;
     private readonly Dictionary<string, Slider> _weights = [];
-    private readonly Switch _upper, _words, _thingWords, _noises, _director, _directorTest, _recordPlay, _recordCamera, _pictures;
+    private readonly Switch _upper, _words, _thingWords, _noises, _vibrate, _director, _directorTest, _recordPlay, _recordCamera, _pictures;
     private readonly Label _pictureStatus = new() { FontSize = 13 };
     private readonly Label _lockStatus = new();
     private readonly Button _lockButton;
@@ -94,6 +94,8 @@ public sealed class ParentPage : ContentPage
         layout.Add(new Label { Text = "A real thing with a word you wrote for it under Pictures, in the language of the play session, is named the first time it appears in a session: the word is shown by it and said, in your recording if there is one. A letter can also bring such a word. Off, the child only meets the toy's own starter words.", FontSize = 13 });
         _noises = new Switch { IsToggled = s.AnimalNoises };
         layout.Add(Row("Animals sometimes make their noise", _noises));
+        _vibrate = new Switch { IsToggled = s.Vibrate };
+        layout.Add(OnPhone(Row("Buzz softly when a touch makes or taps something", _vibrate)));
         _volume = new Slider(0, Mixer.MaxVolume, s.Volume) { WidthRequest = 300 };
         layout.Add(Row("Volume", _volume));
 
@@ -245,6 +247,7 @@ public sealed class ParentPage : ContentPage
             Calm = CalmChoices[Math.Max(0, _calm.SelectedIndex)].Level,
             SessionMinutes = SessionChoices[Math.Max(0, _session.SelectedIndex)],
             AnimalNoises = _noises.IsToggled,
+            Vibrate = _vibrate.IsToggled,
             Director = _director.IsToggled,
             DirectorTest = _directorTest.IsToggled,
             RecordPlay = _recordPlay.IsToggled,
@@ -660,6 +663,12 @@ public sealed class ParentPage : ContentPage
 
     /// <summary>A view only the computer's toy uses (camera, Piper, Windows' own keys, fetching and cutting out
     /// pictures); hidden on the phone, where it could do nothing.</summary>
+    private static T OnPhone<T>(T view) where T : View
+    {
+        if (!Phone) view.IsVisible = false;
+        return view;
+    }
+
     private static T OnComputer<T>(T view) where T : View
     {
         if (Phone) view.IsVisible = false;

@@ -35,6 +35,11 @@ public sealed class ToyEngine
     private const double MaxBurstScale = 1.6;
     /// <summary>With no input for this long the scene settles faster, and the time stops counting as play.</summary>
     public const double QuietAfter = 20;
+    /// <summary>Buzzes are at least this far apart, so a child mashing the screen feels a few soft taps a second, not a
+    /// rattle.</summary>
+    public const double BuzzGap = 0.25;
+    /// <summary>How strong a buzz is, 0 to 1: a tap on a thing or a quick repeat, a new thing, a whole hand.</summary>
+    public const double BuzzLight = 0.25, BuzzMedium = 0.45, BuzzStrong = 0.7;
     /// <summary>With no press or tap for this long nobody is playing, and the director stops asking the model for
     /// changes until someone does. On the phone (2026-12-20) it kept asking with the screen asleep, about 600 calls.</summary>
     public const double NobodyPlayingAfter = 120;
@@ -102,6 +107,7 @@ public sealed class ToyEngine
     /// running on its own does not use up the child's play time.</summary>
     private double _played;
     private double _lastInput;
+    private double _lastBuzz = double.NegativeInfinity;
     private double? _windDownSince, _asleepSince;
     private static readonly IReadOnlyDictionary<string, string> NoWords = new Dictionary<string, string>();
     /// <summary>The things (by slug) whose word the grown-ups wrote has been shown and said this session; each is
@@ -140,6 +146,10 @@ public sealed class ToyEngine
     public GrownUpGate Gate { get; }
     /// <summary>The grown-up exit for a touch screen; fed by <see cref="OnFingerDown"/> and its siblings.</summary>
     public TouchGate TouchGate { get; }
+    /// <summary>Raised with a strength from 0 to 1 when a touch should be felt: a phone gives a short, soft buzz. At most
+    /// one every <see cref="BuzzGap"/> seconds, never while asleep, and never when <see cref="ToySettings.Vibrate"/> is off.</summary>
+    public event Action<double>? Buzzed;
+
     /// <summary>True once the session timer has run out; presses only make soft notes until a new session.</summary>
     public bool IsAsleep => _asleepSince is not null;
     /// <summary>True once play time is up but the child has not paused yet; things settle faster meanwhile.</summary>
@@ -313,18 +323,28 @@ public sealed class ToyEngine
             // family's thing: on the phone on 2026-12-20, 80% of a child's touches were three fingers or more, and
             // half of all things made were puffbirds.
             Mash(new InputEvent(DateTimeOffset.Now, 0, null, x, y, fingers), SpotFamily(x, y));
+            Buzz(BuzzStrong);
             return;
         }
         if (hit is not null)
         {
             TapThing(hit, x, soft);
+            Buzz(BuzzLight);
             return;
         }
         var recipe = SpotFamily(x, y);
         var made = SpawnOrWake(recipe, x, y, soft ? 0.7 : 1, DateTimeOffset.Now, atFinger: true);
+        Buzz(soft ? BuzzLight : BuzzMedium);
         PlayNote(recipe.Voice, Notes.Degree("pentatonic", LowestKeyMidi, (int)(x * 13)), soft ? 0.45 : 0.7, x);
         if (!soft) MaybeCall(recipe, x, CallChance);
         if (made is not null) ScheduleThingWord(made);
+    }
+
+    private void Buzz(double strength)
+    {
+        if (!_settings.Vibrate || IsAsleep || _world.Time - _lastBuzz < BuzzGap) return;
+        _lastBuzz = _world.Time;
+        Buzzed?.Invoke(strength);
     }
 
     /// <summary>One more finger of a hand already answered: it counts as play, and the finger that makes the hand a slap

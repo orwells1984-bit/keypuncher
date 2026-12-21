@@ -117,6 +117,10 @@ public sealed class ToyHost : IDisposable
         var settings = _settingsStore.Load();
         Log.Info("settings", $"loaded: {settings}");
         Engine = new ToyEngine(World, Mixer, Speech, settings, clock: () => DateTime.Now);
+#if ANDROID
+        var haptics = new Haptics(Android.App.Application.Context);
+        if (haptics.Works) Engine.Buzzed += haptics.Buzz;
+#endif
         Keyboard = new KeyboardHook(OnKey, () => WindowHandle) { Blocking = Blocking };
         _shortcuts = new AccessibilityShortcuts();
         Log.Info("windows", _shortcuts.Summary);
