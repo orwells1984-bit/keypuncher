@@ -31,6 +31,10 @@ public static class PhoneLock
     public static bool IsOwner(Context context) =>
         context.GetSystemService(Context.DevicePolicyService) is DevicePolicyManager dpm && dpm.IsDeviceOwnerApp(context.PackageName);
 
+    /// <summary>Whether the toy is pinned or in lock task mode now.</summary>
+    public static bool IsLocked(Context context) =>
+        context.GetSystemService(Context.ActivityService) is ActivityManager am && am.LockTaskModeState != LockTaskMode.None;
+
     /// <summary>Locks the phone to the toy: lock task mode as device owner, else screen pinning.</summary>
     public static void Start(Activity activity)
     {

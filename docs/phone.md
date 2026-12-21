@@ -77,7 +77,8 @@ Files copied to the phone are not affected.
 There are two ways, and the grown-ups' page says which one is on.
 
 - **Screen pinning** needs nothing set up, but a child can leave it: holding Back and Home together unpins (Back and Overview on some phones; the pinning box says which).
-  Turn on Settings > Security > Screen pinning. At each start Android asks whether to pin the screen: say yes.
+  Turn on Settings > Security > Screen pinning. Each time the toy comes to the front unpinned, Android asks whether to pin
+  the screen: say yes. The toy never shares the screen, so a long press on Overview cannot split it.
 - **Lock task mode**, as the phone's device owner, cannot be left without the grown-ups' page. There is no Home,
   Overview, notification shade or status bar while the toy runs, and no question at start. The power button's menu
   still works, so a grown-up can always turn the phone off.
@@ -104,7 +105,8 @@ reset is the last resort.
 
 1. Set up screen pinning or lock task mode (above).
 2. Start Keypuncher.
-3. Open the grown-ups' page: hold one finger in each of two opposite corners, with no other finger on the screen, until six shapes appear, then tap the
+3. Open the grown-ups' page: hold one finger in each of two opposite corners, or in both corners of the short edge away
+   from the phone's Back, Home and Overview keys, with no other finger on the screen, until six shapes appear, then tap the
    four named shapes in order. Type the computer's address under
    Models > "Ollama's address", go back to play, then quit and start the toy again so it uses the address.
 4. If the models page says Ollama cannot be reached, check that the computer is on and that both steps above were done.
