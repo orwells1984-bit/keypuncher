@@ -3,8 +3,8 @@ using Keypuncher.Core;
 namespace Keypuncher.Toy;
 
 /// <summary>
-/// The grown-up exit for a screen with no keyboard. One finger in each of two opposite corners, and no other
-/// finger on the screen, held for <see cref="HoldSeconds"/>, shows six shapes in a row and names four of them;
+/// The grown-up exit for a screen with no keyboard. One finger in each of two opposite corners, or in the two corners
+/// of one short edge, and no other finger on the screen, held for <see cref="HoldSeconds"/>, shows six shapes in a row and names four of them;
 /// tapping those four in the named order within <see cref="Timeout"/> opens the parent screen.
 /// <para>A palm or a child lying on the screen is many contacts, a slap is short, and a finger that slides in
 /// from elsewhere never counts as being in a corner. A child who still gets there cannot read the names: a tap
@@ -137,7 +137,7 @@ public sealed class TouchGate(Random random)
     {
         var corners = _fingers.Values.ToList();
         var holding = !_waitForLift && Challenge is null && corners.Count == 2
-            && corners[0] != NoCorner && corners[1] != NoCorner && corners[0] + corners[1] == 3;
+            && corners[0] != NoCorner && corners[1] != NoCorner && Pair(corners[0], corners[1], _aspect);
         if (!holding) _holdSince = null;
         else _holdSince ??= now;
     }
@@ -163,6 +163,18 @@ public sealed class TouchGate(Random random)
     private void Expire(double now)
     {
         if (Challenge is not null && now > _expires) Challenge = null;
+    }
+
+    /// <summary>Whether two corners make the exit: opposite ones, or the two ends of one short edge. A phone held sideways
+    /// has its Back, Home and Overview keys beside one short edge, so every diagonal puts a finger next to them; on
+    /// 2026-12-20 a CAT S61's Overview key, pressed with the corner, split the screen. The two corners of the other
+    /// short edge keep the hand clear. The two ends of a long edge do not count.</summary>
+    private static bool Pair(int a, int b, double aspect)
+    {
+        if (a == b) return false;
+        if (a + b == 3) return true;
+        // Bit 0 is right, bit 1 is bottom: on a wide screen the short edges are left and right (same bit 0).
+        return aspect >= 1 ? (a & 1) == (b & 1) : (a & 2) == (b & 2);
     }
 
     private static bool Sorted(IEnumerable<int> slots) => slots.Zip(slots.Skip(1)).All(p => p.First < p.Second);

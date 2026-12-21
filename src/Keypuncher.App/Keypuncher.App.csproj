@@ -38,7 +38,7 @@
 
   <ItemGroup>
     <!-- A key with a seedling growing out of it, on sky and grass; the phone's launcher and the Windows window use it. -->
-    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" ForegroundScale="1" Color="#3B7DC4" />
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" ForegroundScale="0.85" Color="#3B7DC4" />
   </ItemGroup>
 
   <ItemGroup>

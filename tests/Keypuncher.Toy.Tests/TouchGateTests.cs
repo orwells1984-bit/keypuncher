@@ -31,17 +31,21 @@ public sealed class TouchGateTests
     }
 
     [Fact]
-    public void The_other_diagonal_works_too_but_two_corners_on_one_side_do_not()
+    public void The_other_diagonal_and_both_ends_of_a_short_edge_work_too_but_both_ends_of_a_long_edge_do_not()
     {
+        // A phone held sideways has its buttons by one short edge; the other short edge's corners keep the hand clear.
         var gate = new TouchGate(new Random(1));
-        var a = Down(gate, 0.97, 0.02);
-        var b = Down(gate, 0.03, 0.98);
-        Run(gate, 3.1);
-        Assert.NotNull(gate.Challenge);
-        Lift(gate, a, b);
-        gate.Cancel();
+        foreach (var (x1, y1, x2, y2) in new[] { (0.97, 0.02, 0.03, 0.98), (0.02, 0.02, 0.02, 0.98), (0.98, 0.03, 0.97, 0.97) })
+        {
+            var a = Down(gate, x1, y1);
+            var b = Down(gate, x2, y2);
+            Run(gate, 3.1);
+            Assert.NotNull(gate.Challenge);
+            Lift(gate, a, b);
+            gate.Cancel();
+        }
 
-        foreach (var (x1, y1, x2, y2) in new[] { (0.02, 0.02, 0.02, 0.98), (0.02, 0.02, 0.98, 0.02), (0.98, 0.98, 0.02, 0.98) })
+        foreach (var (x1, y1, x2, y2) in new[] { (0.02, 0.02, 0.98, 0.02), (0.98, 0.98, 0.02, 0.98), (0.03, 0.03, 0.04, 0.04) })
         {
             var c = Down(gate, x1, y1);
             var d = Down(gate, x2, y2);
@@ -49,6 +53,24 @@ public sealed class TouchGateTests
             Assert.Null(gate.Challenge);
             Lift(gate, c, d);
         }
+    }
+
+    [Fact]
+    public void On_a_tall_screen_the_short_edges_are_top_and_bottom()
+    {
+        var gate = new TouchGate(new Random(1));
+        var a = Down(gate, 0.02, 0.02, Tall);
+        var b = Down(gate, 0.98, 0.02, Tall);
+        Run(gate, 3.1);
+        Assert.NotNull(gate.Challenge);
+        Lift(gate, a, b);
+        gate.Cancel();
+
+        var c = Down(gate, 0.02, 0.02, Tall);
+        var d = Down(gate, 0.02, 0.98, Tall);
+        Run(gate, 10);
+        Assert.Null(gate.Challenge);
+        Lift(gate, c, d);
     }
 
     [Fact]
