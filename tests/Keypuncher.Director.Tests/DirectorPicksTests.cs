@@ -275,6 +275,32 @@ public class DirectorPicksTests
     }
 
     [Fact]
+    public void A_growth_the_child_taps_for_is_asked_at_once_and_only_when_it_may_grow()
+    {
+        var world = new World();
+        using var loop = new DirectorLoop(new RealThingDirector(new BrokenModel(), new FactChecker(new BrokenModel())), new Random(2), [RealCategory.Plant]);
+        var slots = Enumerable.Range(0, BuiltInRecipes.InventedFamilies).ToList();
+        foreach (var i in slots) world.Families.Restyle(i, world.Families[i] with { Name = $"thing{i}" }, 0);
+        var (acorn, oak) = (slots[0], slots[1]);
+        world.Families.Restyle(acorn, world.Families[acorn] with { Name = "acorn", GrowsInto = "oak tree" }, 1);
+        world.Families.Restyle(oak, world.Families[oak] with { Name = "oak tree", GrowsInto = "acorn" }, 1);
+        Assert.Null(loop.GrowthRequest(world.Families, oak));      // backwards
+        Assert.Null(loop.GrowthRequest(world.Families, slots[2])); // grows into nothing
+        Assert.Null(loop.GrowthRequest(world.Families, acorn));    // an oak tree is in the world already
+        world.Families.Restyle(oak, world.Families[oak] with { Name = "birch" }, 2);
+        Assert.Equal("oak tree", loop.GrowthRequest(world.Families, acorn)!.GrowInto);
+
+        // The usual first turn is half a minute away; a tapped-for growth goes now.
+        var notes = new List<string>();
+        loop.Noted += notes.Add;
+        loop.Update(world, CalmLimits.Toddler, enabled: true);
+        Assert.Empty(notes);
+        loop.WantGrowth(acorn);
+        loop.Update(world, CalmLimits.Toddler, enabled: true);
+        Assert.Contains(notes, n => n.Contains($"asking key family {acorn} to grow from acorn into oak tree"));
+    }
+
+    [Fact]
     public void The_loop_does_not_grow_a_thing_into_one_already_in_the_world()
     {
         var world = new World();

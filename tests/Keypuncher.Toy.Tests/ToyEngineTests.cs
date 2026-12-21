@@ -1210,6 +1210,84 @@ public sealed class ToyEngineTests : IDisposable
     }
 
     [Fact]
+    public void Tapping_one_thing_long_enough_grows_it_where_it_stands_and_never_back()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        var slot = Enumerable.Range(0, engine.World.Families.Count).First(KeyFamilies.CanRestyle);
+        var tadpole = engine.World.Families[slot] with { Name = "tadpole", GrowsInto = "frog" };
+        var frog = engine.World.Families[slot] with { Name = "frog", GrowsInto = "tadpole" };
+        Assert.True(engine.World.Families.Restyle(slot, frog, 1));
+        var thing = engine.World.Add(new Entity { Id = engine.World.NextId(), Role = EntityRole.Thing, Recipe = tadpole, X = 0.5, Y = 0.4, Born = 0 });
+        var grew = new List<string>();
+        engine.Grew += (was, now) => grew.Add($"{was.Name}>{now.Name}");
+        for (var tap = 1; tap < ToyEngine.TapsToGrow; tap++)
+        {
+            engine.OnTouch(0.5, 0.4, 1);
+            StepEngine(engine, 1);
+            Assert.Same(thing, Assert.Single(Things(engine)));
+        }
+        engine.OnTouch(0.5, 0.4, 1);
+        var grown = Assert.Single(Things(engine));
+        Assert.Same(frog, grown.Recipe);
+        Assert.Equal((0.5, 0.4), (grown.X, grown.Y));
+        Assert.Contains(engine.World.Live, e => e.Recipe == BuiltInRecipes.Sparkle);
+        Assert.Equal(["tadpole>frog"], grew);
+
+        // The frog says it grows into a tadpole; the thing was a tadpole, so it stays a frog.
+        for (var tap = 0; tap < ToyEngine.TapsToGrow * 2; tap++)
+        {
+            StepEngine(engine, 1);
+            engine.OnTouch(0.5, 0.4, 1);
+        }
+        Assert.Same(frog, Assert.Single(Things(engine)).Recipe);
+        Assert.Single(grew);
+    }
+
+    [Fact]
+    public void Taps_far_apart_do_not_grow_a_thing()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        var slot = Enumerable.Range(0, engine.World.Families.Count).First(KeyFamilies.CanRestyle);
+        var acorn = engine.World.Families[slot] with { Name = "acorn", GrowsInto = "oak tree" };
+        Assert.True(engine.World.Families.Restyle(slot, engine.World.Families[slot] with { Name = "oak tree" }, 1));
+        engine.World.Add(new Entity { Id = engine.World.NextId(), Role = EntityRole.Thing, Recipe = acorn, X = 0.5, Y = 0.4, Born = 0 });
+        for (var tap = 0; tap < ToyEngine.TapsToGrow * 2; tap++)
+        {
+            engine.OnTouch(0.5, 0.4, 1);
+            StepEngine(engine, ToyEngine.GrowRowSeconds + 0.5);
+        }
+        Assert.Same(acorn, Assert.Single(Things(engine)).Recipe);
+    }
+
+    [Fact]
+    public void A_thing_whose_grown_form_is_not_known_asks_for_it_and_grows_when_it_comes()
+    {
+        var (engine, _) = CallingEngine(ToySettings.Default);
+        var slot = Enumerable.Range(0, engine.World.Families.Count).First(KeyFamilies.CanRestyle);
+        var tadpole = engine.World.Families[slot] with { Name = "tadpole", GrowsInto = "frog" };
+        Assert.True(engine.World.Families.Restyle(slot, tadpole, 1));
+        engine.World.Add(new Entity { Id = engine.World.NextId(), Role = EntityRole.Thing, Recipe = tadpole, X = 0.5, Y = 0.4, Born = 0 });
+        var wanted = new List<int>();
+        engine.GrowthWanted += wanted.Add;
+        for (var tap = 1; tap <= ToyEngine.TapsToGrow; tap++)
+        {
+            engine.OnTouch(0.5, 0.4, 1);
+            StepEngine(engine, 1);
+            if (tap < ToyEngine.AskGrowthAtTap) Assert.Empty(wanted);
+        }
+        Assert.Equal([slot, slot], wanted);
+        Assert.Same(tadpole, Assert.Single(Things(engine)).Recipe);
+
+        // The director brings the frog: the tapped tadpole becomes it, rather than a second thing appearing.
+        var frog = tadpole with { Name = "frog", GrowsInto = null };
+        Assert.True(engine.World.Families.Restyle(slot, frog, 2));
+        engine.Show(frog);
+        var grown = Assert.Single(Things(engine));
+        Assert.Same(frog, grown.Recipe);
+        Assert.Equal((0.5, 0.4), (grown.X, grown.Y));
+    }
+
+    [Fact]
     public void The_touch_exit_works_again_after_the_page_changes_with_a_finger_still_counted_as_down()
     {
         var (engine, _) = CallingEngine(ToySettings.Default);

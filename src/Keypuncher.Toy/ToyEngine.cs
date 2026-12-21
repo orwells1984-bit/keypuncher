@@ -74,6 +74,18 @@ public sealed class ToyEngine
     public const double TapNameGap = 4;
     /// <summary>Taps on other things of the same kind this soon after the last count on: "kýr", "tveir", "þrír".</summary>
     public const double TapCountSeconds = 4;
+    /// <summary>Taps in a row on one thing before it takes one step along its own growth (seed to sprout, tadpole to
+    /// frog). The first taps all get the same answer, the pop and its name, because a child taps again to see that the
+    /// same thing happens; only staying with it this long moves it on, so tapping never becomes a slot machine.</summary>
+    public const int TapsToGrow = 5;
+    /// <summary>A tap on the same thing more than this long after the last starts its row again.</summary>
+    public const double GrowRowSeconds = 5;
+    /// <summary>At this tap of a row, if nobody knows yet what the thing grows into, the director is asked for it,
+    /// so the grown form may be ready by <see cref="TapsToGrow"/>.</summary>
+    public const int AskGrowthAtTap = 3;
+    /// <summary>A thing tapped <see cref="TapsToGrow"/> times before its grown form was ready grows when the director
+    /// brings it, if that is no later than this after the last tap; else the grown form appears as a new thing.</summary>
+    public const double GrowWaitSeconds = 60;
     /// <summary>The fingers of one hand that make a slap: from this one on, a hand gets a burst as well.</summary>
     public const int SlapFingers = 3;
     /// <summary>A trail point: a small sparkle that fades, and no sound; the finger's first touch already sounded.</summary>
@@ -93,6 +105,14 @@ public sealed class ToyEngine
     private (string Slug, HashSet<long> Things, double At)? _tapCount;
     /// <summary>When each kind of thing (by slug) last said its name for a tap.</summary>
     private readonly Dictionary<string, double> _tapNamedAt = [];
+    /// <summary>The thing tapped last, how many taps in a row it has had, and when the last came.</summary>
+    private (long Id, int Taps, double At)? _growRow;
+    /// <summary>A thing tapped long enough to grow whose grown form the director is still choosing, by slug.</summary>
+    private (long Id, string Into, double At)? _waitingToGrow;
+    /// <summary>What each thing that grew this run was before (slugs), so nothing grows back into what it was.</summary>
+    private readonly Dictionary<long, List<string>> _grewFrom = [];
+    /// <summary>The things the director chose this run, by slug, so a grown form stays known after its family moves on.</summary>
+    private readonly Dictionary<string, Recipe> _chosen = [];
     private readonly DeadKeyComposer _composer = new();
     private readonly List<(double At, Action Do)> _scheduled = [];
     private (double At, Action Do)? _pendingWord;
@@ -179,6 +199,13 @@ public sealed class ToyEngine
     /// <see cref="Show"/>: the slot and the recipe. For the log, so a run shows what the child saw of the model's
     /// choices.</summary>
     public event Action<int, Recipe>? RestyledShown;
+
+    /// <summary>Raised with a key family's slot when a child keeps tapping one of its things and what it grows into
+    /// is not known yet: the director should ask for that growth next.</summary>
+    public event Action<int>? GrowthWanted;
+
+    /// <summary>Raised when a tapped thing has grown in place: what it was and what it is now. For the log.</summary>
+    public event Action<Recipe, Recipe>? Grew;
 
     public ToySettings Settings
     {
@@ -388,6 +415,7 @@ public sealed class ToyEngine
     {
         Pop(x, soft);
         if (thing.Recipe is not { } recipe) return;
+        if (TapToGrow(thing, recipe)) return;
         var slug = Slugs.For(recipe.Name);
         var now = _world.Time;
         if (_tapCount is { } count && count.Slug == slug && now - count.At <= TapCountSeconds)
@@ -411,6 +439,76 @@ public sealed class ToyEngine
         }
         else _tapCount = (slug, [thing.Id], now);
         if (!NameOnTap(thing, recipe, slug) && !soft) MaybeCall(recipe, x, CallChance);
+    }
+
+    /// <summary>Counts taps in a row on one thing; the <see cref="TapsToGrow"/>th moves it one step along its own
+    /// growth, to the grown form the director's checker confirmed (a recipe's <see cref="Recipe.GrowsInto"/> is only
+    /// kept when it did), and never back to something it was. Returns whether it grew.</summary>
+    private bool TapToGrow(Entity thing, Recipe recipe)
+    {
+        var now = _world.Time;
+        var taps = _growRow is { } row && row.Id == thing.Id && now - row.At <= GrowRowSeconds ? row.Taps + 1 : 1;
+        _growRow = (thing.Id, taps, now);
+        if (recipe.GrowsInto is not { } into || GrowsBack(thing, recipe, into)) return false;
+        var grown = GrownForm(into);
+        if (grown is null && taps == AskGrowthAtTap) AskForGrowth(recipe);
+        if (taps < TapsToGrow) return false;
+        _growRow = null;
+        if (grown is not null)
+        {
+            Grow(thing, recipe, grown);
+            return true;
+        }
+        AskForGrowth(recipe);
+        _waitingToGrow = (thing.Id, Slugs.For(into), now);
+        return false;
+    }
+
+    private bool GrowsBack(Entity thing, Recipe recipe, string into)
+    {
+        var slug = Slugs.For(into);
+        return slug == Slugs.For(recipe.Name) || (_grewFrom.TryGetValue(thing.Id, out var was) && was.Contains(slug));
+    }
+
+    /// <summary>The recipe for what a thing grows into, if the toy has it: a key family's thing now, one the director
+    /// chose this run, or one on the screen or in the background.</summary>
+    private Recipe? GrownForm(string into)
+    {
+        var slug = Slugs.For(into);
+        bool Is(Recipe? r) => r is not null && Slugs.For(r.Name) == slug;
+        return _world.Families.All.FirstOrDefault(Is)
+            ?? _chosen.GetValueOrDefault(slug)
+            ?? _world.Live.Select(e => e.Recipe).FirstOrDefault(r => r is not null && Is(r))
+            ?? _world.Baked.Select(e => e.Recipe).LastOrDefault(r => r is not null && Is(r));
+    }
+
+    /// <summary>Asks the director for the growth of the family that makes <paramref name="recipe"/> now; a thing whose
+    /// family has moved on to something else cannot be asked for.</summary>
+    private void AskForGrowth(Recipe recipe)
+    {
+        if (_world.Families.RestyledSlot(recipe) is { } slot) GrowthWanted?.Invoke(slot);
+    }
+
+    /// <summary>The thing becomes <paramref name="grown"/> where it stands, with a sparkle, a rising note and its new name.</summary>
+    private void Grow(Entity thing, Recipe was, Recipe grown)
+    {
+        var next = _world.Replace(thing, new Entity
+        {
+            Id = _world.NextId(), Role = EntityRole.Thing, Recipe = grown, X = thing.X, Y = thing.Y,
+            Born = _world.Time, Scale = thing.Scale, Phase = thing.Phase,
+        });
+        var before = _grewFrom.Remove(thing.Id, out var list) ? list : [];
+        before.Add(Slugs.For(was.Name));
+        _grewFrom[next.Id] = before;
+        if (_waitingToGrow?.Id == thing.Id) _waitingToGrow = null;
+        SpawnEffect(BuiltInRecipes.Sparkle, next.X, next.Y, 0.8, 1.2);
+        PlayNote(grown.Voice, Notes.Parse(grown.Voice.Root) + 7, 0.55, next.X);
+        if (_world.Families.RestyledSlot(grown) is { } slot) RestyledShown?.Invoke(slot, grown);
+        Grew?.Invoke(was, grown);
+        var slug = Slugs.For(grown.Name);
+        _tapNamedAt.Remove(slug);
+        _tapCount = null;
+        NameOnTap(next, grown, slug);
     }
 
     /// <summary>Shows and says a tapped thing's name, unless it said it less than <see cref="TapNameGap"/> ago, speech
@@ -525,6 +623,18 @@ public sealed class ToyEngine
     /// pressed, which on a slow day could be never. Counts as shown for the log.</summary>
     public void Show(Recipe recipe)
     {
+        _chosen[Slugs.For(recipe.Name)] = recipe;
+        // The child kept tapping a thing to see it grow, and this is what it grows into: it grows where it stands.
+        if (_waitingToGrow is { } waiting && waiting.Into == Slugs.For(recipe.Name))
+        {
+            _waitingToGrow = null;
+            if (_world.Time - waiting.At <= GrowWaitSeconds && !IsAsleep
+                && _world.Live.FirstOrDefault(e => e.Id == waiting.Id && !e.IsRetiring) is { Recipe: { } was } tapped)
+            {
+                Grow(tapped, was, recipe);
+                return;
+            }
+        }
         var thing = SpawnThing(recipe, 0.2 + (_random.NextDouble() * 0.6), 0.4, 1.2);
         SpawnEffect(BuiltInRecipes.Burst, thing.X, thing.Y, 0.5, 1.2);
         if (_world.Families.RestyledSlot(recipe) is { } slot) RestyledShown?.Invoke(slot, recipe);

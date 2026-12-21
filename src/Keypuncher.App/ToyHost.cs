@@ -151,6 +151,9 @@ public sealed class ToyHost : IDisposable
         // A new thing appears once on its own as soon as it is chosen; before, it waited for its key, and a whole
         // play could pass without that key being pressed again.
         Director.Restyled += (_, recipe) => Engine.Show(recipe);
+        // A child who keeps tapping one thing sees it grow; the director is asked for the grown form when nobody knows it.
+        Engine.GrowthWanted += Director.WantGrowth;
+        Engine.Grew += (was, grown) => Story($"tapped {was.Name} until it grew into {grown.Name}");
         Story($"started; model {model} at {ollama}; pictures checked by {PictureCheckModel}");
         if (Engine.Settings.Director)
         {
