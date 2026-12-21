@@ -575,6 +575,45 @@ public sealed class ToyEngineTests : IDisposable
     }
 
     [Fact]
+    public void A_touch_is_felt_as_a_soft_buzz_but_mashing_never_becomes_a_rattle()
+    {
+        var buzzes = new List<double>();
+        _engine.Buzzed += buzzes.Add;
+        _engine.OnFingerDown(1, 0.2, 0.3, 16.0 / 9);
+        _engine.OnFingerUp(1);
+        Assert.Equal([ToyEngine.BuzzMedium], buzzes);
+
+        // Ten quick taps in one second: at most one buzz every BuzzGap.
+        for (var i = 0; i < 10; i++)
+        {
+            Step(0.1);
+            _engine.OnFingerDown(10 + i, 0.1 + (i * 0.08), 0.6, 16.0 / 9);
+            _engine.OnFingerUp(10 + i);
+        }
+        Assert.InRange(buzzes.Count, 2, 1 + (int)Math.Ceiling(1.0 / ToyEngine.BuzzGap));
+        Assert.All(buzzes, b => Assert.InRange(b, 0, ToyEngine.BuzzStrong));
+    }
+
+    [Fact]
+    public void No_buzz_when_a_grown_up_turned_it_off_or_the_toy_is_asleep()
+    {
+        var buzzes = new List<double>();
+        _engine.Buzzed += buzzes.Add;
+        _engine.Settings = _engine.Settings with { Vibrate = false };
+        _engine.OnFingerDown(1, 0.2, 0.3, 16.0 / 9);
+        Assert.Empty(buzzes);
+
+        _engine.Settings = _engine.Settings with { Vibrate = true, SessionMinutes = 1 };
+        PlayFor(59);
+        Step(ToyEngine.PauseBeforeGoodnight + 2);
+        Assert.True(_engine.IsAsleep);
+        buzzes.Clear();
+        Step(1);
+        _engine.OnFingerDown(2, 0.5, 0.5, 16.0 / 9);
+        Assert.Empty(buzzes);
+    }
+
+    [Fact]
     public void Nobody_is_playing_after_two_minutes_without_a_press_until_the_next_one()
     {
         Press(0x1F, "s");

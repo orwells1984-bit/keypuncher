@@ -48,7 +48,7 @@ public sealed class MainActivity : MauiAppCompatActivity
         if (hasFocus) HideBars();
     }
 
-#pragma warning disable CA1422 // the system UI flags are what Android 6 has; WindowInsetsController came in Android 11
+#pragma warning disable CA1422 // the system UI flags are what Android 9 has; WindowInsetsController came in Android 11
     private void HideBars()
     {
         if (Window?.DecorView is not { } view) return;

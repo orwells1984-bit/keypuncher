@@ -29,8 +29,9 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(KeypuncherAndroid)' == 'true'">
-    <!-- Android 6.0, the CAT S60's. .NET 11 drops it (its minimum is Android 7), so the phone stays on .NET 10. -->
-    <SupportedOSPlatformVersion>23</SupportedOSPlatformVersion>
+    <!-- Android 9, the family's CAT S61. Older phones are not supported: Android 9 gives the low-latency sound path and
+         soft (amplitude-controlled) buzzes without fallbacks, and leaves the way open to .NET 11 (minimum Android 7). -->
+    <SupportedOSPlatformVersion>28</SupportedOSPlatformVersion>
     <!-- One installable file to copy to the phone, for both kinds of ARM processor it might have. -->
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <RuntimeIdentifiers>android-arm64;android-arm</RuntimeIdentifiers>
@@ -55,8 +56,8 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(KeypuncherAndroid)' == 'true'">
-    <!-- The phone cuts nothing out (its pictures come from the computer), and ONNX Runtime's Android library needs
-         Android 7, so its native part is left out of the phone's app; the managed part stays for the code to compile. -->
+    <!-- The phone cuts nothing out (its pictures come from the computer), so ONNX Runtime's native part is left out of
+         the phone's app to keep it small; the managed part stays for the code to compile. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" ExcludeAssets="all" />
   </ItemGroup>
 

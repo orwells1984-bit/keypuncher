@@ -44,6 +44,7 @@ namespace Keypuncher.Storage;
 /// "is": "is_IS-ugla-medium"; set by hand in settings.json, and a language left out has the toy's own choice.</param>
 /// <param name="OllamaAddress">Where Ollama answers, such as "192.168.1.20" or "http://192.168.1.20:11434", as a
 /// grown-up typed it on their page; null for OLLAMA_HOST or this computer. The phone needs the family computer's.</param>
+/// <param name="Vibrate">On a phone, a short soft buzz when a touch makes or taps something.</param>
 public sealed record ToySettings(
     Dictionary<string, double> LanguageWeights,
     bool UpperCase = false,
@@ -67,7 +68,8 @@ public sealed record ToySettings(
     bool PauseOtherOllamaUsers = true,
     string[]? NeverPause = null,
     Dictionary<string, string>? Voices = null,
-    string? OllamaAddress = null)
+    string? OllamaAddress = null,
+    bool Vibrate = true)
 {
     public static ToySettings Default => new(new Dictionary<string, double> { ["is"] = 0.7, ["en"] = 0.15, ["bg"] = 0.15 });
 

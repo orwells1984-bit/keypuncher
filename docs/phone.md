@@ -1,11 +1,12 @@
 # Keypuncher on an Android phone
 
-The phone build is a touch-only toy. It is made for the family's CAT S61 (Android 9, 1080x1920), and should work on
-any phone with Android 6.0 or later. It plays in landscape, like the computer's screen. The phone has no model of its own: it asks Ollama on the family computer, over the home Wi-Fi,
+The phone build is a touch-only toy. It is made for the family's CAT S61 (Android 9, 1080x1920), and needs
+Android 9 or later. It plays in landscape, like the computer's screen. The phone has no model of its own: it asks Ollama on the family computer, over the home Wi-Fi,
 the same questions the computer's toy asks. It plays with the pictures, recordings and spoken words copied over from
-the computer.
+the computer. A touch that makes or taps something is felt as a short, soft buzz, a few a second at most while a
+child mashes; "Buzz softly" on the grown-ups' page turns it off.
 
-.NET 11 needs Android 7.0 or later, so the phone build stays on .NET 10, which is supported until November 2028.
+It is built with .NET 10, which is supported until November 2028. .NET 11 (Android 7.0 or later) would also run on it.
 
 ## What the phone leaves out
 
@@ -69,8 +70,8 @@ computer sees it over USB (choose "File transfer" on the phone). Close the toy o
 Leave out `settings.json`, or the phone's grown-ups' page will start with the computer's settings and no Ollama
 address. Leave out `videos`, `camera`, `models` and the logs. Copy the folders again whenever there is something new.
 
-Android 6 sometimes does not show files the app wrote itself, such as the log, over USB until the phone restarts.
-Files copied to the phone are not affected.
+Over USB (MTP) the phone may not show files the app wrote itself, such as the log, until it restarts; `adb pull`
+always sees them. Files copied to the phone are not affected.
 
 ## Keeping the child in the toy
 

@@ -117,6 +117,10 @@ public sealed class ToyHost : IDisposable
         var settings = _settingsStore.Load();
         Log.Info("settings", $"loaded: {settings}");
         Engine = new ToyEngine(World, Mixer, Speech, settings, clock: () => DateTime.Now);
+#if ANDROID
+        var haptics = new Haptics(Android.App.Application.Context);
+        if (haptics.Works) Engine.Buzzed += haptics.Buzz;
+#endif
         Keyboard = new KeyboardHook(OnKey, () => WindowHandle) { Blocking = Blocking };
         _shortcuts = new AccessibilityShortcuts();
         Log.Info("windows", _shortcuts.Summary);
@@ -422,6 +426,53 @@ public sealed class ToyHost : IDisposable
         catch (AggregateException e)
         {
             Log.Warn("gpu", "the start-up look at the card failed", e);
+            return null;
+        }
+    }
+
+    /// <summary>Why the director's model cannot be reached, in words for a grown-up, when Ollama did not answer
+    /// (<paramref name="reachable"/> false); null when it did or model changes are off. On the phone the usual cause is
+    /// its Wi-Fi left off: on 2026-12-21 a whole play's 22 requests failed with "Network is unreachable" and nothing
+    /// on the screen said so.</summary>
+    public string? Unreachable(bool reachable)
+    {
+        if (reachable || !Engine.Settings.Director) return null;
+        if (OperatingSystem.IsAndroid() && !OnWifi())
+            return $"This phone's Wi-Fi is off or not connected, so it cannot ask the computer's Ollama ({OllamaAddress}). Turn Wi-Fi on, on the home network.";
+        return $"Ollama at {OllamaAddress} did not answer. Is the computer on and awake, with Ollama running"
+            + (OperatingSystem.IsAndroid() ? ", and is the phone on the same network as it, with the address on the grown-ups' page right?" : "?");
+    }
+
+    private static bool OnWifi()
+    {
+        try
+        {
+            var network = Microsoft.Maui.Networking.Connectivity.Current;
+            return network.ConnectionProfiles.Contains(Microsoft.Maui.Networking.ConnectionProfile.WiFi)
+                && network.NetworkAccess != Microsoft.Maui.Networking.NetworkAccess.None;
+        }
+        catch (Exception e)
+        {
+            Log.Warn("phone", "could not tell whether Wi-Fi is on", e);
+            return true;
+        }
+    }
+
+    /// <summary>What <see cref="Unreachable"/> says about the start-up look at Ollama, waiting at most
+    /// <paramref name="wait"/> for it; null when Ollama answered or the look has not finished by then.</summary>
+    public string? UnreachableAtStart(TimeSpan wait)
+    {
+        var looking = ModelsChecked;
+        try
+        {
+            if (!looking.Wait(wait)) return null;
+            var away = Unreachable(looking.Result.Reachable);
+            if (away is not null) Story($"warning the grown-up before play: {away}");
+            return away;
+        }
+        catch (AggregateException e)
+        {
+            Log.Warn("ollama", "the start-up look at Ollama failed", e);
             return null;
         }
     }

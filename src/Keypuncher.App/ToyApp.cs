@@ -45,8 +45,11 @@ public sealed class ToyApp : Application
         var patience = TimeSpan.FromSeconds(3);
         var missing = _host.MissingModelsAtStart(patience);
         var left = patience - waiting.Elapsed;
-        var trouble = missing.Count > 0 ? null : _host.CardTroubleAtStart(left > TimeSpan.Zero ? left : TimeSpan.Zero);
+        left = left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        var away = missing.Count > 0 ? null : _host.UnreachableAtStart(left);
+        var trouble = missing.Count > 0 || away is not null ? null : _host.CardTroubleAtStart(left);
         Page first = missing.Count > 0 ? new ModelsPage(_host, missing)
+            : away is not null ? new CardPage(_host, away, unreachable: true)
             : trouble is not null ? new CardPage(_host, trouble)
             : new PlayPage(_host);
         var window = new Window(first) { Title = "Keypuncher" };
