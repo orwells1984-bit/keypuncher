@@ -495,6 +495,8 @@ public static class RealThingRules
     /// listed counts as grown up (3).</summary>
     private static readonly Dictionary<string, int> Stages = new(StringComparer.Ordinal)
     {
+        // What a plant makes is no later stage of it: on 2026-12-22 a date palm "grew" into a "date fruit".
+        ["fruit"] = 0, ["berry"] = 0, ["pod"] = 0, ["grain"] = 0,
         ["seed"] = 0, ["acorn"] = 0, ["nut"] = 0, ["conker"] = 0, ["pip"] = 0, ["kernel"] = 0, ["spore"] = 0, ["egg"] = 0,
         ["spawn"] = 0, ["frogspawn"] = 0, ["bulb"] = 0, ["tuber"] = 0, ["cone"] = 0, ["pinecone"] = 0, ["roe"] = 0,
         ["seedling"] = 1, ["sprout"] = 1, ["shoot"] = 1, ["larva"] = 1, ["caterpillar"] = 1, ["tadpole"] = 1, ["grub"] = 1,

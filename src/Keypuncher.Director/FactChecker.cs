@@ -123,8 +123,8 @@ public sealed class FactChecker(ILanguageModel model, PromptVariant? variant = n
         that has died out and lives nowhere today (dinosaurs, the woolly mammoth, the dodo); "Plant" for a plant,
         flower, tree, fruit or vegetable; "Vehicle"; "Object" for an everyday object; "None" if it is not real.
         growsInto: "true" if a {subject} really grows or turns into {(growsInto is null ? "that" : $"a {growsInto}")} in nature,
-        "false" if not (making or laying one is not turning into one: an oak tree makes acorns but never becomes
-        one), "none" if nothing was said.
+        "false" if not (making or laying one is not turning into one: an oak tree makes acorns and a date palm
+        makes dates, but neither ever becomes one), "none" if nothing was said.
         """;
 
     private const string Continents = "\"Africa\", \"Asia\", \"Europe\", \"NorthAmerica\", \"SouthAmerica\", \"Oceania\", \"Antarctica\"";
@@ -333,8 +333,8 @@ public sealed class FactChecker(ILanguageModel model, PromptVariant? variant = n
         has died out and lives nowhere today (dinosaurs, the woolly mammoth, the dodo); "Plant" for a plant, flower,
         tree, fruit or vegetable; "Vehicle"; "Object" for an everyday object; "None" if it is not real.
         growsInto: "true" if a {subject} really grows or turns into {(growsInto is null ? "that" : $"a {growsInto}")} in nature,
-        "false" if not (making or laying one is not turning into one: an oak tree makes acorns but never becomes
-        one), "none" if nothing was said.
+        "false" if not (making or laying one is not turning into one: an oak tree makes acorns and a date palm
+        makes dates, but neither ever becomes one), "none" if nothing was said.
         """;
 
     /// <summary>The system and user prompt for the first look at <paramref name="subject"/>, as the variant arranges them.</summary>
