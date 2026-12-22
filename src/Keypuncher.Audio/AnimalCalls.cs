@@ -37,6 +37,16 @@ public static class AnimalCalls
         foreach (var shape in Callers) For(shape, gentle);
     });
 
+    /// <summary>Finishes a call that came from outside (a thing's own call, <see cref="ThingCalls"/>) the way the calls
+    /// made here are finished: brought to the same peak as an ordinary call, with soft edges, and for babies quieter,
+    /// slower to start and darker. Changes <paramref name="samples"/> in place.</summary>
+    public static void Finish(float[] samples, bool gentle)
+    {
+        const float loudness = 0.8f;
+        Finish(samples, loudness * (gentle ? 0.75f : 1f), gentle ? 0.06 : 0.012);
+        if (gentle) Darken(samples, 3500);
+    }
+
     private static float[]? Make(Shape shape, bool gentle)
     {
         if (Design(shape, gentle) is not { } call) return null;

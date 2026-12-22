@@ -123,7 +123,7 @@ public sealed class ToyEngine
     private readonly List<(double At, Action Do)> _scheduled = [];
     private (double At, Action Do)? _pendingWord;
     private (ClipId Clip, string Text, double X, double Until)? _unsaidWord;
-    private (Shape Shape, double X, double At, double Until)? _pendingCall;
+    private (Shape Shape, string Slug, double X, double At, double Until)? _pendingCall;
     private double _lastCall = double.NegativeInfinity;
     private ToySettings _settings;
     private LanguageMix _mix;
@@ -166,6 +166,9 @@ public sealed class ToyEngine
     }
 
     public World World => _world;
+    /// <summary>Real calls for particular animals, by slug; an animal with one makes it instead of the call its drawing
+    /// borrows. Null, as in tests and the preview tool, leaves only the made-up calls.</summary>
+    public ThingCalls? ThingCalls { get; set; }
     /// <summary>The screen's width over its height; set by the page from its size. Touches and spacing use it to measure
     /// in short sides, so a thing is the same size to a finger on a phone and on a wide monitor.</summary>
     public double Aspect { get; set; } = 16.0 / 9.0;
@@ -648,7 +651,7 @@ public sealed class ToyEngine
             else
             {
                 _pendingCall = null;
-                Call(call.Shape, call.X);
+                Call(call.Shape, call.Slug, call.X);
             }
         }
         if (_unsaidWord is { } unsaid)
@@ -799,15 +802,19 @@ public sealed class ToyEngine
     private void MaybeCall(Recipe recipe, double x, double chance)
     {
         var shape = recipe.Body.Shape;
-        if (!_settings.AnimalNoises || IsWindingDown || IsAsleep || !AnimalCalls.HasCall(shape)) return;
+        if (!_settings.AnimalNoises || IsWindingDown || IsAsleep) return;
+        var slug = Slugs.For(recipe.Name);
+        if (!AnimalCalls.HasCall(shape) && ThingCalls?.Has(slug) != true) return;
         if (_pendingCall is not null || _world.Time - _lastCall < _settings.Limits.CallGapSeconds) return;
         if (_callRandom.NextDouble() >= chance) return;
-        _pendingCall = (shape, x, _world.Time + CallDelay, _world.Time + CallDelay + CallWait);
+        _pendingCall = (shape, slug, x, _world.Time + CallDelay, _world.Time + CallDelay + CallWait);
     }
 
-    private void Call(Shape shape, double x)
+    /// <summary>The animal's own call when it has one, else the one its drawing makes.</summary>
+    private void Call(Shape shape, string slug, double x)
     {
-        if (AnimalCalls.For(shape, _settings.Limits.GentleCalls) is not { } samples) return;
+        var gentle = _settings.Limits.GentleCalls;
+        if ((ThingCalls?.For(slug, gentle) ?? AnimalCalls.For(shape, gentle)) is not { } samples) return;
         _lastCall = _world.Time;
         _mixer.Call(samples, (x * 2) - 1);
         AnimalCalled?.Invoke(shape);
