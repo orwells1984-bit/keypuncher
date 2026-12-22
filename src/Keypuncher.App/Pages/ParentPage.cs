@@ -20,6 +20,7 @@ public sealed class ParentPage : ContentPage
     private readonly ToyHost _host;
     private readonly Dictionary<string, Slider> _weights = [];
     private readonly Switch _upper, _words, _thingWords, _noises, _vibrate, _director, _directorTest, _recordPlay, _recordCamera, _pictures;
+    private readonly Label _buzzNote;
     private readonly Label _pictureStatus = new() { FontSize = 13 };
     private readonly Label _lockStatus = new();
     private readonly Button _lockButton;
@@ -96,6 +97,8 @@ public sealed class ParentPage : ContentPage
         layout.Add(Row("Animals sometimes make their noise", _noises));
         _vibrate = new Switch { IsToggled = s.Vibrate };
         layout.Add(OnPhone(Row("Buzz softly when a touch makes or taps something", _vibrate)));
+        _buzzNote = new Label { FontSize = 13, TextColor = Colors.OrangeRed, IsVisible = false };
+        layout.Add(_buzzNote);
         _volume = new Slider(0, Mixer.MaxVolume, s.Volume) { WidthRequest = 300 };
         layout.Add(Row("Volume", _volume));
 
@@ -216,6 +219,8 @@ public sealed class ParentPage : ContentPage
         base.OnAppearing();
         _host.Mode = HostMode.Parent;
         _host.PictureJobs.Finished += _fetchFinished;
+        _buzzNote.Text = _host.BuzzesSilenced();
+        _buzzNote.IsVisible = _buzzNote.Text is not null;
         RefreshPictures();
         RefreshModels();
         // Play has stopped and the director does not choose on this page, so the card is free for the vision model.

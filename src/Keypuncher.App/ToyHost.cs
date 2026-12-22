@@ -120,6 +120,7 @@ public sealed class ToyHost : IDisposable
 #if ANDROID
         var haptics = new Haptics(Android.App.Application.Context);
         if (haptics.Works) Engine.Buzzed += haptics.Buzz;
+        if (BuzzesSilenced() is { } silenced) Log.Warn("phone", silenced);
 #endif
         Keyboard = new KeyboardHook(OnKey, () => WindowHandle) { Blocking = Blocking };
         _shortcuts = new AccessibilityShortcuts();
@@ -447,6 +448,27 @@ public sealed class ToyHost : IDisposable
             return $"This phone's Wi-Fi is off or not connected, so it cannot ask the computer's Ollama ({OllamaAddress}). Turn Wi-Fi on, on the home network.";
         return $"Ollama at {OllamaAddress} did not answer. Is the computer on and awake, with Ollama running"
             + (OperatingSystem.IsAndroid() ? ", and is the phone on the same network as it, with the address on the grown-ups' page right?" : "?");
+    }
+
+    /// <summary>Why touches are not felt although buzzing is on, for the grown-ups' page; null when nothing stops them.
+    /// Android 9's Battery Saver drops every app's vibrations without telling the app: on 2026-12-22 a phone whose
+    /// Battery Saver came back on whenever it was unplugged played none of 47 buzzes on battery, and all of them on
+    /// the cable, where every check had been made.</summary>
+    public string? BuzzesSilenced()
+    {
+#if ANDROID
+        try
+        {
+            if (Engine.Settings.Vibrate
+                && Android.App.Application.Context.GetSystemService(Android.Content.Context.PowerService) is Android.OS.PowerManager { IsPowerSaveMode: true })
+                return "This phone's Battery Saver is on, and it stops the buzzes. Turn it off under Settings > Battery > Battery Saver (it turns itself off while the phone charges, and can come back on when unplugged).";
+        }
+        catch (Exception e)
+        {
+            Log.Warn("phone", "could not tell whether Battery Saver is on", e);
+        }
+#endif
+        return null;
     }
 
     private static bool OnWifi()

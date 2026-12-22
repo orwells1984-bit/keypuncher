@@ -249,6 +249,9 @@ public class DirectorPicksTests
     [InlineData("butterfly", "caterpillar", true)]
     [InlineData("tadpole", "frogspawn", true)]
     [InlineData("chrysalis", "caterpillar", true)]
+    [InlineData("date palm", "date fruit", true)]
+    [InlineData("apple tree", "fruit", true)]
+    [InlineData("bramble", "blackberry", false)]   // only a last word of its own counts; a named berry is checked by the model
     [InlineData("sunflower", "sunflower seeds", true)]
     [InlineData("acorn", "oak tree", false)]
     [InlineData("tadpole", "frog", false)]
