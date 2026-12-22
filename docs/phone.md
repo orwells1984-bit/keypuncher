@@ -65,6 +65,7 @@ computer sees it over USB (choose "File transfer" on the phone). Close the toy o
 - `pictures` (the photos and each thing's choices)
 - `recordings` (Vanya's words and letters)
 - `spoken` (Piper's words)
+- `calls` (real animal calls)
 - `world.db`, to start from the computer's world. Leave it out to let the phone grow a world of its own.
 
 Leave out `settings.json`, or the phone's grown-ups' page will start with the computer's settings and no Ollama

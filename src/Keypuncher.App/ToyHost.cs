@@ -117,6 +117,7 @@ public sealed class ToyHost : IDisposable
         var settings = _settingsStore.Load();
         Log.Info("settings", $"loaded: {settings}");
         Engine = new ToyEngine(World, Mixer, Speech, settings, clock: () => DateTime.Now);
+        Engine.ThingCalls = new ThingCalls(Path.Combine(DataFolder, CallsName));
 #if ANDROID
         var haptics = new Haptics(Android.App.Application.Context);
         if (haptics.Works) Engine.Buzzed += haptics.Buzz;
@@ -594,6 +595,8 @@ public sealed class ToyHost : IDisposable
     public string? AudioError { get; }
     public ClipStore Clips { get; }
     public SpeechLibrary Speech { get; }
+    /// <summary>The folder of real animal calls, one <c>&lt;slug&gt;.wav</c> per animal; see <see cref="ThingCalls"/>.</summary>
+    public const string CallsName = "calls";
     /// <summary>The folder under the data folder with the sounds Piper made; the recordings are in another.</summary>
     public const string SpokenName = "spoken";
     /// <summary>The Piper program and voices on this computer, and where to get them.</summary>

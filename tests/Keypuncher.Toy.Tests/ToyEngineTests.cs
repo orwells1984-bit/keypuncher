@@ -1006,6 +1006,37 @@ public sealed class ToyEngineTests : IDisposable
     }
 
     [Fact]
+    public void An_animal_with_a_call_of_its_own_makes_it_even_when_its_drawing_has_none()
+    {
+        var (engine, calls) = CallingEngine(ToySettings.Default);
+        var (x, y) = TouchFor(s => s.IsAnimal() && !AnimalCalls.HasCall(s));
+        var recipe = RecipeAt(x, y);
+        var folder = Directory.CreateDirectory(Path.Combine(_dir, "calls")).FullName;
+        WriteTone(Path.Combine(folder, Slugs.For(recipe.Name) + ".wav"), 22050, 1.0);
+        engine.ThingCalls = new ThingCalls(folder);
+        for (var i = 0; i < 40 && calls.Count == 0; i++)
+        {
+            engine.OnTouch(x, y, 1);
+            StepEngine(engine, 7);
+        }
+        Assert.Contains(recipe.Body.Shape, calls);
+    }
+
+    [Fact]
+    public void An_animal_without_a_call_file_keeps_the_call_its_drawing_makes()
+    {
+        var (engine, calls) = CallingEngine(ToySettings.Default);
+        engine.ThingCalls = new ThingCalls(Directory.CreateDirectory(Path.Combine(_dir, "no-calls")).FullName);
+        var (x, y) = TouchFor(AnimalCalls.HasCall);
+        for (var i = 0; i < 40 && calls.Count == 0; i++)
+        {
+            engine.OnTouch(x, y, 1);
+            StepEngine(engine, 7);
+        }
+        Assert.NotEmpty(calls);
+    }
+
+    [Fact]
     public void A_tap_on_something_already_there_pops_and_a_tap_on_nothing_does_not()
     {
         var (engine, _) = CallingEngine(ToySettings.Default);
@@ -1397,6 +1428,17 @@ public sealed class ToyEngineTests : IDisposable
         var calls = new List<Shape>();
         engine.AnimalCalled += calls.Add;
         return (engine, calls);
+    }
+
+    private static Recipe RecipeAt(double x, double y) =>
+        BuiltInRecipes.Palette[((int)(x * 6) + (6 * (int)(y * 4))) % BuiltInRecipes.Palette.Count];
+
+    private static void WriteTone(string path, int rate, double seconds)
+    {
+        var samples = new float[(int)(rate * seconds)];
+        for (var i = 0; i < samples.Length; i++) samples[i] = 0.3f * MathF.Sin(2 * MathF.PI * 440 * i / rate);
+        using var file = File.Create(path);
+        WavFile.Write(file, samples, rate);
     }
 
     /// <summary>A screen spot whose tap makes an animal matching <paramref name="wanted"/>; see <see cref="ToyEngine.OnTouch"/>.</summary>

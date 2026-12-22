@@ -119,6 +119,8 @@ while it is in front; use the grown-up exit below to get back.
 
 To look at the toy without Windows: `dotnet run --project tools/Keypuncher.Preview -- --out preview --keys "sól 3 köttur"`. Add `--calls` to write every animal noise as a WAV instead.
 
+Real animal calls: an animal with a file `%LOCALAPPDATA%\Keypuncher\calls\<slug>.wav` (the slug is the thing's name in lower case with hyphens, as for its picture: `red-fox.wav`, `puffin.wav`) makes that noise instead of the made-up one its drawing borrows, so a fox no longer says woof. The toy evens out its loudness, cuts it at 6 seconds and softens it at Baby. The files are made ahead of time (ElevenLabs sound effects, loudness evened out) and copied in; an animal with no file keeps the made-up call, or stays quiet.
+
 Realistic pictures: a cut-out PNG or WebP (transparent background) named after a real thing, such as
 `sable-antelope.png`, in `%LOCALAPPDATA%\Keypuncher\pictures` replaces that thing's stock shape step by step as the
 child meets it: three meetings as its shape, three as its silhouette in its palette colour, three in a few flat
